@@ -292,6 +292,7 @@ final class DiveComputerNative {
         int parseStatus;
         String parseMessage = "";
         String datetime = "";
+        int datetimeTimezoneOffsetSeconds = Integer.MIN_VALUE;
         int diveTimeSeconds;
         double maxDepthM = Double.NaN;
         double avgDepthM = Double.NaN;
@@ -325,6 +326,10 @@ final class DiveComputerNative {
 
         void setDatetime(String value) {
             datetime = value == null ? "" : value;
+        }
+
+        void setDatetimeTimezoneOffsetSeconds(int seconds) {
+            datetimeTimezoneOffsetSeconds = seconds;
         }
 
         void setDiveTimeSeconds(int seconds) {

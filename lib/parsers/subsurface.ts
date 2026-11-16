@@ -9,6 +9,7 @@ import {
   parseUnitNumber,
 } from "../unit-conversion";
 import { inferCategory, parseGpsPair } from "./parser-utils";
+import { sourceTimeProvenance } from "../dive-time-provenance";
 
 export function readSubsurfaceLog(xmlText: string): LocalImportedDive[] {
   const document = new DOMParser().parseFromString(xmlText, "application/xml");
@@ -45,6 +46,7 @@ export function readSubsurfaceLog(xmlText: string): LocalImportedDive[] {
     const sourceId = subsurfaceSourceId(dive);
     const date = dive.getAttribute("date");
     const time = dive.getAttribute("time");
+    const diveDate = date ? `${date}${time ? ` ${time}` : ""}` : null;
     const maximumDepth = parseDepthMetres(depth?.getAttribute("max"));
     const averageDepth = parseDepthMetres(depth?.getAttribute("mean"));
     const waterTemperature = parseTemperatureCelsius(
@@ -71,7 +73,8 @@ export function readSubsurfaceLog(xmlText: string): LocalImportedDive[] {
       source: "subsurface",
       sourceId,
       diveNumber: asNumber(dive.getAttribute("number")),
-      diveDate: date ? `${date} ${time || "00:00:00"}` : null,
+      diveDate,
+      timeProvenance: sourceTimeProvenance("subsurface", diveDate, diveDate),
       lastModified: null,
       depth: maximumDepth === null ? null : String(maximumDepth),
       averageDepth,

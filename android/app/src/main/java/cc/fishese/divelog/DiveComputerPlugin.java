@@ -483,6 +483,9 @@ public class DiveComputerPlugin extends Plugin {
         out.put("parseStatus", parsed.parseStatus);
         out.put("parseMessage", parsed.parseMessage);
         out.put("datetime", parsed.datetime);
+        if (parsed.datetimeTimezoneOffsetSeconds != Integer.MIN_VALUE) {
+            out.put("datetimeTimezoneOffsetSeconds", parsed.datetimeTimezoneOffsetSeconds);
+        }
         out.put("diveTimeSeconds", parsed.diveTimeSeconds);
         putOptionalDouble(out, "maxDepthM", parsed.maxDepthM);
         putOptionalDouble(out, "avgDepthM", parsed.avgDepthM);

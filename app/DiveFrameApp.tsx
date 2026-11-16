@@ -159,6 +159,7 @@ import { BleImportPanel } from "./components/BleImportPanel";
 import { ImportGuide } from "./components/ImportGuide";
 import { MemoDiveMatchHints } from "./components/MemoDiveMatchHints";
 import { DiveSiteSuggestions } from "./components/DiveSiteSuggestions";
+import { PhotoMetadataExportDialog } from "./components/PhotoMetadataExportDialog";
 import type { DiveMemo } from "@/lib/dive-memos";
 import {
   diveNeedsPlaceNameHint,
@@ -224,6 +225,7 @@ export function DiveFrameApp() {
   const [deleteSelectedConfirmOpen, setDeleteSelectedConfirmOpen] =
     useState(false);
   const [mergeConfirmOpen, setMergeConfirmOpen] = useState(false);
+  const [photoMetadataExportOpen, setPhotoMetadataExportOpen] = useState(false);
   const [showOriginalSegments, setShowOriginalSegments] = useState(false);
   const [shortDiveMaxMinutesInput, setShortDiveMaxMinutesInput] = useState(
     String(DEFAULT_SHORT_DIVE_MAX_MINUTES),
@@ -1132,6 +1134,7 @@ export function DiveFrameApp() {
       setAddToTripDraft("");
       setDeleteSelectedConfirmOpen(false);
       setMergeConfirmOpen(false);
+      setPhotoMetadataExportOpen(false);
       return next;
     });
   }
@@ -1141,6 +1144,9 @@ export function DiveFrameApp() {
   }
 
   const visibleSelectedCount = visibleSelectedDiveIds().length;
+  const photoMetadataExportDives = visibleSelectedDiveIds()
+    .map((id) => presentationDives.find((dive) => dive.id === id))
+    .filter((dive): dive is Dive => Boolean(dive));
   const selectedMergedOnly =
     visibleSelectedCount > 0 &&
     visibleSelectedDiveIds().every((id) => isMergePresentationId(id));
@@ -1849,6 +1855,14 @@ export function DiveFrameApp() {
                         <button
                           type="button"
                           className="button button-secondary"
+                          onClick={() => setPhotoMetadataExportOpen(true)}
+                          disabled={busy || !visibleSelectedCount}
+                        >
+                          <Camera size={16} /> {t("photoMetadataExportAction")}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-secondary"
                           onClick={() => setMergeConfirmOpen(true)}
                           disabled={busy || visibleSelectedCount < 2}
                         >
@@ -2100,6 +2114,16 @@ export function DiveFrameApp() {
             </div>
           </section>
         </div>
+      ) : null}
+
+      {photoMetadataExportOpen ? (
+        <PhotoMetadataExportDialog
+          dives={photoMetadataExportDives}
+          memberDives={dives}
+          t={t}
+          onClose={() => setPhotoMetadataExportOpen(false)}
+          onStatus={setStatus}
+        />
       ) : null}
 
       {mergeConfirmOpen ? (

@@ -5,6 +5,7 @@
 | Document | Purpose |
 | --- | --- |
 | [User guide](USER-GUIDE.md) | Import, edit, map, memo, export, backup, and installation workflows |
+| [Photo metadata export](photo-metadata-export.md) | Version-1 offline JSON contract and timestamp safety |
 | [Maintainer handoff](../HANDOFF.md) | Current boundaries, code entry points, and remaining validation |
 | [Release channels](RELEASE-CHANNELS.md) | Web/Preview publication and parity; stable-release gate |
 | [F-Droid build guide](FDROID-BUILD.md) | Pinned stable record, recipe invariants, reproducibility, and historical failures |

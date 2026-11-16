@@ -9,6 +9,7 @@ import {
   type GasMix,
 } from "./dive-model";
 import { readShearwaterRawDiveNumber } from "./shearwater-raw-dive-number";
+import type { DiveTimeProvenance } from "./dive-time-provenance";
 
 /**
  * Import-contract preview for BLE captures. Aligns with
@@ -31,6 +32,8 @@ export type BleParsedDiveInput = {
   parseStatus: number;
   parseMessage: string;
   datetime: string;
+  /** Seconds east of UTC, absent when libdivecomputer reports DC_TIMEZONE_NONE. */
+  datetimeTimezoneOffsetSeconds?: number;
   diveTimeSeconds: number;
   maxDepthM?: number;
   avgDepthM?: number;
@@ -97,6 +100,7 @@ export type BleNormalizedDivePreview = {
    */
   proposedCanonicalId: string;
   diveDate: string | null;
+  timeProvenance?: DiveTimeProvenance | null;
   /** Computer log number from the PNF header; 0 is a valid factory-test dive. */
   diveNumber: number | null;
   durationSeconds: number | null;
@@ -326,6 +330,7 @@ export function normalizeBleDivePreview(
     sourceId: fingerprintHex,
     proposedCanonicalId: proposedId(fingerprintHex),
     diveDate: parsed.datetime || null,
+    timeProvenance: bleTimeProvenance(parsed),
     diveNumber,
     durationSeconds,
     lengthText: durationSeconds != null ? String(durationSeconds) : null,
@@ -365,6 +370,22 @@ export function normalizeBleDivePreview(
     },
     omissions,
     parseOk: true,
+  };
+}
+
+function bleTimeProvenance(parsed: BleParsedDiveInput): DiveTimeProvenance {
+  const seconds = parsed.datetimeTimezoneOffsetSeconds;
+  const hasOffset = typeof seconds === "number" && Number.isInteger(seconds) &&
+    seconds % 60 === 0 && Math.abs(seconds) <= 14 * 3600;
+  const absoluteMinutes = hasOffset ? Math.abs(seconds) / 60 : 0;
+  const offset = hasOffset ? `${seconds < 0 ? "-" : "+"}${String(Math.floor(absoluteMinutes / 60)).padStart(2, "0")}:${String(absoluteMinutes % 60).padStart(2, "0")}` : "";
+  return {
+    version: 1,
+    storedValue: parsed.datetime || null,
+    original: parsed.datetime ? `${parsed.datetime}${offset}` : null,
+    source: "shearwater-ble",
+    basis: hasOffset ? "offset_aware" : "unknown",
+    precision: /^\d{4}-\d{2}-\d{2}$/.test(parsed.datetime) ? "date" : "datetime",
   };
 }
 

@@ -37,6 +37,7 @@ export function previewToImportedDive(
     sourceId: preview.sourceId,
     diveNumber,
     diveDate: preview.diveDate,
+    timeProvenance: preview.timeProvenance ?? null,
     lastModified: null,
     depth: preview.depth,
     averageDepth: preview.averageDepth,

@@ -62,6 +62,8 @@ export type DiveComputerParsedDive = {
   parseStatus: number;
   parseMessage: string;
   datetime: string;
+  /** Native dc_datetime_t.timezone; omitted for DC_TIMEZONE_NONE. Seconds east of UTC. */
+  datetimeTimezoneOffsetSeconds?: number;
   diveTimeSeconds: number;
   maxDepthM?: number;
   avgDepthM?: number;

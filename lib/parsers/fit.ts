@@ -5,6 +5,7 @@ import type { LocalImportedDive } from "../indexed-db";
 import { stablePortableSourceId } from "../dive-identity";
 import { inferCategory } from "./parser-utils";
 import { fitCoordinateDegrees, fitDepthMetres } from "../fit-units";
+import { parseSourceDateTime, sourceTimeProvenance } from "../dive-time-provenance";
 
 type FitValue = Record<string, unknown>;
 
@@ -150,13 +151,15 @@ export async function readFitDive(file: File): Promise<LocalImportedDive[]> {
     },
   );
   const tankBounds = getTankBounds(parsed, samples);
+  const diveDate = startDate ? startDate.toISOString().replace("T", " ").replace("Z", "") : null;
 
   return [{
     id: `fit:${sourceId}`,
     source: "fit",
     sourceId,
     diveNumber,
-    diveDate: startDate ? startDate.toISOString().replace("T", " ").replace("Z", "") : null,
+    diveDate,
+    timeProvenance: sourceTimeProvenance("fit", startDate?.toISOString() ?? null, diveDate, "unknown"),
     lastModified: null,
     depth: maxDepthM === null ? null : String(maxDepthM),
     averageDepth: averageDepthM,
@@ -259,7 +262,12 @@ function percentage(value: unknown) {
 
 function dateValue(value: unknown) {
   if (typeof value !== "string" && !(value instanceof Date)) return null;
-  const date = value instanceof Date ? value : new Date(value);
+  if (typeof value === "string") {
+    const parsed = parseSourceDateTime(value);
+    if (!parsed?.utc) return null;
+    return new Date(parsed.utc);
+  }
+  const date = value;
   return Number.isNaN(date.getTime()) ? null : date;
 }
 

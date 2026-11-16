@@ -50,6 +50,33 @@ first. On the home dive list with nothing open, Back leaves the app.
 
 ## Supported imports
 
+### Export metadata for photos
+
+In the logbook, choose **Select**, select one or more dives, then choose
+**Export photo metadata…** in the selected-dives actions. Only visible selected
+dives are included; a merged session is exported once with its member IDs.
+Sparse dives without profiles are supported.
+
+Review each dive's time basis, duration, site, GPS origin and warnings. Old
+imports may have an unresolved time basis; they remain in the file for manual
+assignment in a future photo editor. Missing GPS or duration does not block
+export. GPS is an approximate site/entry position.
+
+Buddies and maximum depth are included by default. Turning either off removes
+it from both the structured fields and description. Choose metres or feet for
+the description and English, Traditional Chinese or Japanese independently of
+the app language. The preview updates with your choices; numeric depth always
+stays in metres.
+
+Save creates one JSON file named with the export date and dive count. It works
+offline. Browser/PWA downloads the file; Android saves it and offers the native
+share sheet. Cancelling sharing leaves the saved file intact. This is a compact
+metadata export, not an app backup. It contains no photos, notes or depth
+profiles and does not edit, match or rename photos. See the
+[format and time-basis reference](photo-metadata-export.md).
+
+### Import formats
+
 The **Import log** button accepts one or more of:
 
 - Shearwater Cloud Desktop `.db`, `.sqlite`, or `.sqlite3` databases

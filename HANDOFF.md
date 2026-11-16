@@ -34,6 +34,11 @@ not duplicated here.
 
 ## Validation and follow-ups
 
+Photo metadata export is documented in [the v1 contract](docs/photo-metadata-export.md)
+and [timestamp audit](docs/photo-metadata-timestamp-audit.md). New imports carry
+optional record-bound time evidence; legacy timestamps remain unresolved. Schema
+12 and backup format 5 are unchanged. Do not infer time basis from `sources[]`.
+
 Run `npm test`, `npm run lint`, and the applicable native checks in the release
 guide. Personal dive/ BLE fixtures remain local and optional; report skipped
 fixture-dependent tests accurately.

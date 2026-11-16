@@ -71,6 +71,7 @@ __pycache__/
 /docs/*-planning.md
 /docs/*-session.md
 /docs/*-audit.md
+!/docs/photo-metadata-timestamp-audit.md
 /docs/PRODUCT-SPEC.md
 /docs/WEB-APK-SYNC.md
 /docs/FDROID-PATH.md

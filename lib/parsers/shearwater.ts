@@ -103,6 +103,15 @@ export async function readShearwaterDatabase(
         sourceId: String(row.DiveId),
         diveNumber: asNumber(row.DiveNumber),
         diveDate: asString(row.DiveDate),
+        // Cloud's timestamp convention has no verified public fixture here.
+        timeProvenance: {
+          version: 1,
+          storedValue: asString(row.DiveDate),
+          original: asString(row.DiveDate),
+          source: "shearwater",
+          basis: "unknown",
+          precision: /^\d{4}-\d{2}-\d{2}$/.test(asString(row.DiveDate) ?? "") ? "date" : "datetime",
+        },
         lastModified: asString(row.LastModified),
         depth: asString(row.Depth),
         averageDepth:

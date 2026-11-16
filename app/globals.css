@@ -1753,6 +1753,111 @@ button {
   margin: 14px 0 18px;
 }
 
+.photo-metadata-export-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: min(48rem, calc(100dvh - 2rem));
+  max-width: 44rem;
+  overflow: hidden;
+}
+
+.photo-metadata-export-panel .photo-metadata-export-intro {
+  margin-bottom: 12px;
+}
+
+.photo-metadata-export-options {
+  display: grid;
+  gap: 10px 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.photo-metadata-checkbox {
+  align-items: center;
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+}
+
+.photo-metadata-checkbox input {
+  accent-color: var(--teal);
+}
+
+.photo-metadata-preview {
+  background: rgba(7, 25, 31, 0.38);
+  border: 1px solid rgba(148, 196, 210, 0.16);
+  border-radius: 10px;
+  margin-top: 14px;
+  padding: 10px 12px;
+}
+
+[data-theme="light"] .photo-metadata-preview {
+  background: rgba(223, 241, 245, 0.5);
+}
+
+.photo-metadata-preview p {
+  color: var(--text);
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.photo-metadata-dive-list {
+  display: grid;
+  gap: 10px;
+  margin: 14px -4px 0 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.photo-metadata-dive-summary {
+  border: 1px solid rgba(148, 196, 210, 0.16);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.photo-metadata-dive-summary dl {
+  display: grid;
+  gap: 6px 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 8px 0 0;
+}
+
+.photo-metadata-dive-summary dl div {
+  min-width: 0;
+}
+
+.photo-metadata-dive-summary dt {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.photo-metadata-dive-summary dd {
+  font-size: 12px;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.photo-metadata-warnings {
+  color: var(--warning, #f4c96b);
+  font-size: 11px;
+  line-height: 1.45;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.photo-metadata-export-panel > .details-editor-actions {
+  flex: none;
+  margin-top: 14px;
+}
+
+@media (max-width: 560px) {
+  .photo-metadata-export-options,
+  .photo-metadata-dive-summary dl {
+    grid-template-columns: 1fr;
+  }
+}
+
 .site-picker-card .card-heading > span {
   color: var(--muted);
   font-size: 11px;

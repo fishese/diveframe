@@ -680,6 +680,8 @@ parse_dive(
         env, parsed_class, "setParseStatus", "(ILjava/lang/String;)V");
     jmethodID set_datetime = (*env)->GetMethodID(
         env, parsed_class, "setDatetime", "(Ljava/lang/String;)V");
+    jmethodID set_datetime_timezone = (*env)->GetMethodID(
+        env, parsed_class, "setDatetimeTimezoneOffsetSeconds", "(I)V");
     jmethodID set_divetime = (*env)->GetMethodID(
         env, parsed_class, "setDiveTimeSeconds", "(I)V");
     jmethodID set_maxdepth = (*env)->GetMethodID(
@@ -715,7 +717,7 @@ parse_dive(
     jmethodID set_exit_location = (*env)->GetMethodID(
         env, parsed_class, "setExitLocation", "(DD)V");
 
-    if (!parsed_ctor || !set_status || !set_datetime || !set_divetime
+    if (!parsed_ctor || !set_status || !set_datetime || !set_datetime_timezone || !set_divetime
         || !set_maxdepth || !set_avgdepth || !set_tmin || !set_tmax
         || !set_tsurf || !set_atm || !set_mode || !set_salinity
         || !set_decomodel || !set_samples || !add_gas || !add_tank
@@ -746,6 +748,7 @@ parse_dive(
 
     dc_datetime_t dt;
     memset(&dt, 0, sizeof(dt));
+    dt.timezone = DC_TIMEZONE_NONE;
     status = dc_parser_get_datetime(parser, &dt);
     if (status == DC_STATUS_SUCCESS) {
         char datetime[40];
@@ -761,6 +764,9 @@ parse_dive(
             dt.second);
         jstring datetime_str = (*env)->NewStringUTF(env, datetime);
         (*env)->CallVoidMethod(env, parsed, set_datetime, datetime_str);
+        if (dt.timezone != DC_TIMEZONE_NONE) {
+            (*env)->CallVoidMethod(env, parsed, set_datetime_timezone, (jint) dt.timezone);
+        }
         (*env)->DeleteLocalRef(env, datetime_str);
     }
 

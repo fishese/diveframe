@@ -58,6 +58,7 @@ import {
   resolveDiveMapCoordinates,
 } from "./dive-gps";
 import type { WhatsNewDocument } from "./whats-new";
+import { readDiveTimeProvenance, type DiveTimeProvenance } from "./dive-time-provenance";
 import {
   captureMemberRevision,
   evaluateSegmentMerge,
@@ -94,6 +95,7 @@ export type LocalDive = {
   id: string;
   diveNumber: number | null;
   diveDate: string | null;
+  timeProvenance?: DiveTimeProvenance | null;
   lastModified: string | null;
   depth: string | null;
   averageDepth: number | null;
@@ -2459,6 +2461,10 @@ function mergeDive(
     incoming.source === "shearwater" || incoming.source === "shearwater-ble";
   const core = <T>(next: T | null, current: T | null | undefined) =>
     preferIncoming && next !== null ? next : (current ?? next);
+  // Choose evidence from the same record as the chosen date, even when another
+  // import has identical-looking components with a different time basis.
+  const dateOwner = preferIncoming && incoming.diveDate !== null
+    ? incoming : existing?.diveDate != null ? existing : incoming;
   const sources = new Set(existing?.sources ?? []);
   sources.add(incoming.source);
   const sourceDiveNumbers = {
@@ -2485,6 +2491,7 @@ function mergeDive(
     id,
     diveNumber: core(incoming.diveNumber, existing?.diveNumber),
     diveDate: core(incoming.diveDate, existing?.diveDate),
+    timeProvenance: readDiveTimeProvenance(dateOwner),
     lastModified: core(incoming.lastModified, existing?.lastModified),
     depth: core(incoming.depth, existing?.depth),
     averageDepth: core(incoming.averageDepth, existing?.averageDepth),
@@ -2597,6 +2604,7 @@ function mergeStoredDives(
     ...keep,
     diveNumber: value(keep.diveNumber, remove.diveNumber),
     diveDate: value(keep.diveDate, remove.diveDate),
+    timeProvenance: readDiveTimeProvenance(keep.diveDate != null ? keep : remove),
     lastModified: value(keep.lastModified, remove.lastModified),
     depth: value(keep.depth, remove.depth),
     averageDepth: value(keep.averageDepth, remove.averageDepth),
@@ -2945,6 +2953,7 @@ function hydrateDive(dive: LocalDive): LocalDive {
   );
   return {
     ...dive,
+    timeProvenance: readDiveTimeProvenance(dive),
     durationSeconds,
     category: dive.category ?? "scuba",
     categorySource: dive.categorySource ?? "default",
