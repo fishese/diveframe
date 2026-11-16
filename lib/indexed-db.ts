@@ -58,7 +58,7 @@ import {
   resolveDiveMapCoordinates,
 } from "./dive-gps";
 import type { WhatsNewDocument } from "./whats-new";
-import { readDiveTimeProvenance, type DiveTimeProvenance } from "./dive-time-provenance";
+import { readDiveTimeProvenance, parseSourceDateTime, sourceTimeProvenance, type DiveTimeProvenance } from "./dive-time-provenance";
 import {
   captureMemberRevision,
   evaluateSegmentMerge,
@@ -1279,6 +1279,7 @@ export async function clearLocalDiveSiteOverride(id: string) {
 export async function updateLocalDiveDetails(
   id: string,
   details: {
+    diveDate?: string;
     location?: string | null;
     locationSource?: DiveLocationOverrideSource;
     buddy?: string | null;
@@ -1289,8 +1290,16 @@ export async function updateLocalDiveDetails(
     endPressureBar?: number | null;
   },
 ) {
+  if (details.diveDate !== undefined) {
+    const parsed = parseSourceDateTime(details.diveDate);
+    if (!parsed || parsed.precision !== "datetime" || parsed.zone) throw new Error("Invalid local dive date and time");
+  }
   return updateDive(id, (dive) => ({
     ...dive,
+    ...(details.diveDate !== undefined ? {
+      diveDate: details.diveDate.replace("T", " "),
+      timeProvenance: sourceTimeProvenance("user", details.diveDate, details.diveDate.replace("T", " ")),
+    } : {}),
     location:
       details.location === undefined
         ? dive.location
@@ -2463,7 +2472,8 @@ function mergeDive(
     preferIncoming && next !== null ? next : (current ?? next);
   // Choose evidence from the same record as the chosen date, even when another
   // import has identical-looking components with a different time basis.
-  const dateOwner = preferIncoming && incoming.diveDate !== null
+  const dateOwner = existing?.timeProvenance?.source === "user" && readDiveTimeProvenance(existing)
+    ? existing : preferIncoming && incoming.diveDate !== null
     ? incoming : existing?.diveDate != null ? existing : incoming;
   const sources = new Set(existing?.sources ?? []);
   sources.add(incoming.source);
@@ -2490,7 +2500,7 @@ function mergeDive(
   return {
     id,
     diveNumber: core(incoming.diveNumber, existing?.diveNumber),
-    diveDate: core(incoming.diveDate, existing?.diveDate),
+    diveDate: dateOwner.diveDate,
     timeProvenance: readDiveTimeProvenance(dateOwner),
     lastModified: core(incoming.lastModified, existing?.lastModified),
     depth: core(incoming.depth, existing?.depth),
@@ -2603,8 +2613,8 @@ function mergeStoredDives(
     ...remove,
     ...keep,
     diveNumber: value(keep.diveNumber, remove.diveNumber),
-    diveDate: value(keep.diveDate, remove.diveDate),
-    timeProvenance: readDiveTimeProvenance(keep.diveDate != null ? keep : remove),
+    diveDate: remove.timeProvenance?.source === "user" && readDiveTimeProvenance(remove) && keep.timeProvenance?.source !== "user" ? remove.diveDate : value(keep.diveDate, remove.diveDate),
+    timeProvenance: readDiveTimeProvenance(remove.timeProvenance?.source === "user" && readDiveTimeProvenance(remove) && keep.timeProvenance?.source !== "user" ? remove : keep.diveDate != null ? keep : remove),
     lastModified: value(keep.lastModified, remove.lastModified),
     depth: value(keep.depth, remove.depth),
     averageDepth: value(keep.averageDepth, remove.averageDepth),

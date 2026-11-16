@@ -62,6 +62,20 @@ imports may have an unresolved time basis; they remain in the file for manual
 assignment in a future photo editor. Missing GPS or duration does not block
 export. GPS is an approximate site/entry position.
 
+By default, the export uses the time displayed in the logbook as an unverified
+local clock for unresolved single dives. The review warns that this is an
+assumption; uncheck the option to leave those times unresolved. The displayed
+clock depends on the device timezone for timestamps containing an offset. Check
+it against the actual dive-site time, especially for older imports whose stored
+components may be UTC or whose date-only records were saved as midnight.
+Known UTC and offset-aware records keep their verified basis. Merged sessions
+still require compatible verified member times for their start and duration.
+
+To correct a time, open a dive, choose **Edit dive details**, and enter its
+date and local time at the dive site. Saving stores it as an unverified local
+clock without a timezone, and later imports retain the correction. For merged
+sessions, edit the original segments individually.
+
 Buddies and maximum depth are included by default. Turning either off removes
 it from both the structured fields and description. Choose metres or feet for
 the description and English, Traditional Chinese or Japanese independently of

@@ -20,7 +20,7 @@ export type PhotoMetadataDive = Partial<DiveGpsInput> & {
 
 export type PhotoMetadataWarning = "unknown_time" | "missing_start" | "date_only" |
   "missing_duration" | "missing_gps" | "missing_site" | "approximate_gps" |
-  "stale_merge" | "unresolved_merge";
+  "stale_merge" | "unresolved_merge" | "assumed_local";
 export type PhotoMetadataOptions = {
   includeBuddies?: boolean;
   includeMaxDepth?: boolean;
@@ -28,6 +28,8 @@ export type PhotoMetadataOptions = {
   language?: "en" | "zh-Hant" | "ja";
   exportedAt: string;
   memberDives?: readonly PhotoMetadataDive[];
+  /** Explicit user-selected display clocks, never inferred from sources. */
+  assumedLocalTimes?: Readonly<Record<string, string>>;
 };
 
 const unknownStart = () => ({ basis: "unknown" as const, local: null, utc: null, utc_offset_minutes: null });
@@ -70,6 +72,13 @@ export function buildPhotoMetadataExport(dives: readonly PhotoMetadataDive[], op
         seconds = duration((last - first) / 1000);
       }
       if (dive.mergeStale) issues.push("stale_merge");
+    }
+    if (start?.basis === "unknown" && !dive.memberDiveIds?.length && !dive.id.startsWith("merge:")) {
+      const assumed = parseSourceDateTime(options.assumedLocalTimes?.[dive.id]);
+      if (assumed?.precision === "datetime" && !assumed.zone) {
+        start = { basis: "local_unverified", local: assumed.local, utc: null, utc_offset_minutes: null };
+        issues.push("assumed_local");
+      }
     }
     if (!start) issues.push(readDiveTimeProvenance({ diveDate: dive.diveDate ?? null, timeProvenance: dive.timeProvenance })?.precision === "date" ||
       parseSourceDateTime(dive.diveDate)?.precision === "date" ? "date_only" : "missing_start");

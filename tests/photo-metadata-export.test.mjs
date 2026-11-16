@@ -52,6 +52,15 @@ test("stored text and source membership alone never establish timestamp provenan
   }
 });
 
+test("explicit displayed-clock assumption is local and does not invent an offset", () => {
+  const dive = { id: "legacy", diveDate: "2026-08-24 20:17:00" };
+  const result = build([dive], { assumedLocalTimes: { legacy: "2026-08-24T20:17:00" } });
+  assert.deepEqual(result.document.dives[0].start, { basis: "local_unverified", local: "2026-08-24T20:17:00", utc: null, utc_offset_minutes: null });
+  assert.ok(result.warnings.legacy.includes("assumed_local"));
+  assert.deepEqual(record(dive).start, unknown);
+  assert.deepEqual(record(dive, { assumedLocalTimes: { legacy: "2026-08-24T20:17:00Z" } }).start, unknown);
+});
+
 test("verified FIT-style UTC components export only a UTC instant, without a guessed local offset", () => {
   const dive = timed("fit", "2026-10-30 23:45:00.000", "utc", "2026-10-30T23:45:00.000Z");
   assert.deepEqual(record(dive).start, { basis: "utc", local: null, utc: "2026-10-30T23:45:00Z", utc_offset_minutes: null });

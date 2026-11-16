@@ -130,10 +130,10 @@ test("real dialog rendering presents verified UTC and unresolved times safely in
     assert.match(html, /Mystery Shoal/);
     assert.match(html, /2026-10-30T23:45:00Z/);
     assert.match(html, new RegExp(escapeRegExp(t("photoMetadataBasisUtc"))));
-    assert.match(html, new RegExp(escapeRegExp(t("photoMetadataBasisUnknown"))));
+    assert.match(html, new RegExp(escapeRegExp(t("photoMetadataBasisLocalUnverified"))));
     assert.match(
       html,
-      new RegExp(escapeRegExp(t("photoMetadataWarningUnknownTime"))),
+      new RegExp(escapeRegExp(t("photoMetadataWarningAssumedLocal"))),
     );
     assert.doesNotMatch(html, /2026-11-01 01:30:00/);
     assert.match(html, new RegExp(escapeRegExp(t("photoMetadataSite"))));

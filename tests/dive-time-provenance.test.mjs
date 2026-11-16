@@ -208,7 +208,32 @@ test("canonical imports, reimports and stored-dive merges retain evidence only f
   assert.equal(time.resolveDiveTime(storage.hydrateDive(legacy)).basis, "unknown");
   assert.equal(time.resolveDiveTime(storage.mergeDive("legacy", legacy, localImport, now)).basis, "unknown");
   assert.equal(time.resolveDiveTime(storage.mergeDive("utc", utc, { ...cloud, diveDate: null }, now)).basis, "utc");
+  const userDate = "2026-10-30 12:34:00";
+  const edited = { ...utc, diveDate: userDate, timeProvenance: time.sourceTimeProvenance("user", userDate, userDate) };
+  assert.equal(time.resolveDiveTime(storage.mergeDive("utc", edited, cloud, now)).local, "2026-10-30T12:34:00");
+  assert.equal(time.resolveDiveTime(storage.mergeStoredDives(utc, edited, 0)).local, "2026-10-30T12:34:00");
   assert.deepEqual(storage.hydrateDive(JSON.parse(JSON.stringify(utc))).timeProvenance, utc.timeProvenance);
+});
+
+test("editing a dive stores a validated local clock without changing unrelated details", async () => {
+  const source = await readFile("lib/indexed-db.ts", "utf8");
+  const tree = ts.createSourceFile("indexed-db.ts", source, ts.ScriptTarget.Latest, true);
+  const fn = tree.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "updateLocalDiveDetails");
+  assert.ok(fn);
+  const code = `import { parseSourceDateTime, sourceTimeProvenance } from "${timeUrl}";
+    let dive = { id:'test', diveDate:'2026-10-30 10:00:00', buddy:'Lee', notes:'unchanged', location:null, locationSource:null, tankPressuresStartBar:[], tankPressuresEndBar:[] };
+    function updateDive(id, edit) { dive = edit(dive); return dive; }
+    function replaceFirstPressure() { throw Error('unexpected pressure edit'); }
+    ${fn.getText(tree)}
+    export { updateLocalDiveDetails };`;
+  const js = ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const { updateLocalDiveDetails } = await import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`);
+  const saved = await updateLocalDiveDetails("test", { diveDate: "2026-10-30T10:00:00" });
+  assert.equal(saved.buddy, "Lee");
+  assert.equal(saved.notes, "unchanged");
+  assert.deepEqual(time.resolveDiveTime(saved), { basis: "local_unverified", local: "2026-10-30T10:00:00", utc: null, utc_offset_minutes: null });
+  await assert.rejects(updateLocalDiveDetails("test", { diveDate: "2026-02-30T10:00:00" }));
+  await assert.rejects(updateLocalDiveDetails("test", { diveDate: "2026-10-30T10:00:00Z" }));
 });
 
 test("native bridge preserves decoder timezone seconds and omits the sentinel", async () => {

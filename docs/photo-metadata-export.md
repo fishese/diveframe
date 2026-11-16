@@ -38,6 +38,14 @@ Date-only or unusable missing dates give `start: null`. There is no raw or
 `recorded` field. No timezone is inferred from source lists, stored suffixes,
 GPS, or the current device timezone. See the [timestamp audit](photo-metadata-timestamp-audit.md).
 
+The review dialog defaults to using the displayed logbook clock for unresolved
+individual dives as `local_unverified`, with a warning and an option to disable
+the assumption. This is user-directed, not source provenance: the displayed
+clock uses the current device timezone for strings with offsets, and historical
+midnight may have been fabricated. Known UTC and offset-aware records retain
+their evidence. Editing a dive's date and time saves a user-provided local clock,
+which survives reimport; neither operation claims a geographic timezone.
+
 Merged sessions inspect every member. This version conservatively requires
 verified UTC/offset-aware instants and positive member durations to recompute
 the earliest start and latest end, including gaps. Unverified local members,

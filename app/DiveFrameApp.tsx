@@ -160,6 +160,7 @@ import { ImportGuide } from "./components/ImportGuide";
 import { MemoDiveMatchHints } from "./components/MemoDiveMatchHints";
 import { DiveSiteSuggestions } from "./components/DiveSiteSuggestions";
 import { PhotoMetadataExportDialog } from "./components/PhotoMetadataExportDialog";
+import { displayedDiveTime } from "@/lib/display-dive-time";
 import type { DiveMemo } from "@/lib/dive-memos";
 import {
   diveNeedsPlaceNameHint,
@@ -964,6 +965,7 @@ export function DiveFrameApp() {
   }
 
   async function saveDiveDetails(details: {
+    diveDate?: string;
     location?: string | null;
     buddy: string | null;
     notes: string | null;
@@ -2434,6 +2436,7 @@ function DiveDetail({
   onSaveSite: (site: SiteSelection) => Promise<boolean>;
   onClearSiteOverride: () => Promise<LocalDive | null>;
   onSaveDetails: (details: {
+    diveDate?: string;
     location?: string | null;
     buddy: string | null;
     notes: string | null;
@@ -2488,6 +2491,8 @@ function DiveDetail({
   const siteEditorRef = useRef<HTMLDetailsElement>(null);
   const siteMutationInFlightRef = useRef(false);
   const [editingDetails, setEditingDetails] = useState(false);
+  const [timeDraft, setTimeDraft] = useState("");
+  const [timeDirty, setTimeDirty] = useState(false);
   const [deleteDiveConfirmOpen, setDeleteDiveConfirmOpen] = useState(false);
   const [buddyDraft, setBuddyDraft] = useState(dive.buddy ?? "");
   const buddySuggestions = useMemo(
@@ -3415,6 +3420,8 @@ function DiveDetail({
               className="button button-quiet detail-edit-button"
               onClick={() => {
                 resetTripEditorDrafts();
+                setTimeDraft(displayedDiveTime(dive.diveDate) ?? "");
+                setTimeDirty(false);
                 setEditingDetails((value) => !value);
               }}
               disabled={busy}
@@ -3443,6 +3450,7 @@ function DiveDetail({
                   const saved = merged
                     ? true
                     : await onSaveDetails({
+                        ...(timeDirty ? { diveDate: timeDraft } : {}),
                         location: locationDraft.trim() || null,
                         buddy: buddyDraft.trim() || null,
                         notes: notesDraft.trim() || null,
@@ -3458,6 +3466,14 @@ function DiveDetail({
                 })();
               }}
             >
+              {!merged ? (
+                <label>
+                  <span>{t("editDiveLocalTime")}</span>
+                  <input type="datetime-local" step="1" value={timeDraft} required={timeDirty}
+                    onChange={(event) => { setTimeDraft(event.target.value); setTimeDirty(true); }} />
+                  <small>{t("editDiveLocalTimeHelp")}</small>
+                </label>
+              ) : null}
               <div className="trip-editor">
                 <label>
                   <span>{t("trip")}</span>

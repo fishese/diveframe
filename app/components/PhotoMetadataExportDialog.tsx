@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useAppBackHandler } from "../AppBackProvider";
 import type { AppTranslate } from "@/lib/app-i18n";
 import { saveExportFile, savedFileNotice, shareAfterExport } from "@/lib/file-export";
+import { displayedDiveTime } from "@/lib/display-dive-time";
 import {
   buildPhotoMetadataExport,
   photoMetadataFilename,
@@ -29,6 +30,7 @@ export function PhotoMetadataExportDialog({
 }) {
   const [includeBuddies, setIncludeBuddies] = useState(true);
   const [includeMaxDepth, setIncludeMaxDepth] = useState(true);
+  const [assumeLocal, setAssumeLocal] = useState(true);
   const [depthUnit, setDepthUnit] = useState<DepthUnit>("m");
   const [descriptionLanguage, setDescriptionLanguage] =
     useState<DescriptionLanguage>("en");
@@ -42,6 +44,10 @@ export function PhotoMetadataExportDialog({
     language: descriptionLanguage,
     exportedAt: openedAt,
     memberDives,
+    assumedLocalTimes: assumeLocal ? Object.fromEntries(dives.flatMap((dive) => {
+      const displayed = displayedDiveTime(dive.diveDate);
+      return displayed ? [[dive.id, displayed]] : [];
+    })) : undefined,
   } as const;
   const preview = buildPhotoMetadataExport(dives, options);
 
@@ -121,6 +127,10 @@ export function PhotoMetadataExportDialog({
         </p>
 
         <div className="photo-metadata-export-options">
+          <label className="photo-metadata-checkbox">
+            <input type="checkbox" checked={assumeLocal} onChange={(event) => setAssumeLocal(event.target.checked)} />
+            <span>{t("photoMetadataAssumeLocal")}</span>
+          </label>
           <label className="photo-metadata-checkbox">
             <input
               type="checkbox"
@@ -309,6 +319,7 @@ function warningText(code: string, t: AppTranslate) {
     approximate_gps: "photoMetadataWarningApproximateGps",
     stale_merge: "photoMetadataWarningStaleMerge",
     unresolved_merge: "photoMetadataWarningUnresolvedMerge",
+    assumed_local: "photoMetadataWarningAssumedLocal",
   } as const;
   return t(keys[code as keyof typeof keys] ?? "photoMetadataWarningUnknownTime");
 }
