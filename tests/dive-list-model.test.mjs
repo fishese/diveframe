@@ -185,6 +185,26 @@ test("gas data filter requires a positive pressure reading", () => {
   );
 });
 
+test("inclusive minimum and maximum duration bounds support one or both limits", () => {
+  const match = (seconds, filters) => diveMatchesListFilters(dive({ durationSeconds: seconds }), defaultFilters(filters));
+  assert.equal(match(479, { durationMinMinutes: 8 }), false);
+  assert.equal(match(480, { durationMinMinutes: 8 }), true);
+  assert.equal(match(481, { durationMinMinutes: 8 }), true);
+  assert.equal(match(419, { shortDiveMaxMinutes: 7 }), true);
+  assert.equal(match(420, { shortDiveMaxMinutes: 7 }), true);
+  assert.equal(match(421, { shortDiveMaxMinutes: 7 }), false);
+  assert.equal(match(480, { durationMinMinutes: 8, shortDiveMaxMinutes: 20 }), true);
+  assert.equal(match(1200, { durationMinMinutes: 8, shortDiveMaxMinutes: 20 }), true);
+  assert.equal(match(1201, { durationMinMinutes: 8, shortDiveMaxMinutes: 20 }), false);
+  assert.equal(match(500, { durationMinMinutes: 20, shortDiveMaxMinutes: 8 }), false);
+  for (const invalid of [null, 0, -1, NaN, Infinity]) {
+    assert.equal(match(invalid, { durationMinMinutes: 8 }), false);
+    assert.equal(match(invalid, { shortDiveMaxMinutes: 8 }), false);
+  }
+  assert.equal(match(null, {}), true);
+  assert.equal(match(500, { durationMinMinutes: 0 }), false);
+});
+
 test("short-dive duration composes with the other filters", () => {
   const filters = defaultFilters({
     unnamedOnly: true,

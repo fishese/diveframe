@@ -748,6 +748,22 @@ button {
   min-width: 0;
 }
 
+.duration-filter-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.duration-filter-inputs input {
+  min-width: 0;
+  width: 100%;
+}
+
+.duration-filter small {
+  color: var(--warning, #f4c96b);
+  font-size: 11px;
+}
+
 .filter-panel-field span {
   color: var(--muted);
   font-size: 9px;

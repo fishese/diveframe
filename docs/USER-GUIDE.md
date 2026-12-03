@@ -235,15 +235,18 @@ The logbook chips and the collapsible **Filters** panel cover:
 
 - **GPS**, plus inside **Filters:** **Has site**, **No site named**, **Gas
   data**, **Edited here**, and **Short dives**
-- **Maximum duration (minutes)** for the short-dive chip, defaulting to 3.
-  Only dives with a finite duration greater than zero and at or below that
-  threshold match. Unknown or invalid durations are excluded.
+- **Duration (minutes): Min and Max**. Enter either or both whole-minute
+  bounds; both are inclusive. For example, Min 8 includes dives lasting at
+  least 8:00, and Max 7 includes dives lasting up to 7:00. Leave a bound blank
+  for no limit. When a duration filter is active, unknown, zero, or invalid
+  durations are excluded. **Short dives** is a shortcut for Max 3 minutes;
+  selecting it again clears that preset.
 - **From** and **To** date bounds (inclusive on dive date; leave a bound empty
   for no limit)
 - **Dive computer**, listing distinct computer models in the logbook
 
 **Clear** sits beside **Select**. It resets the chips, date range, computer
-choice, short-dive chip, and the duration threshold back to 3 minutes. It does
+choice, short-dive chip, and both duration bounds. It does
 not clear the search box; use the search clear control for typed queries.
 
 When search or filters are active, a trip header appears only if at least one

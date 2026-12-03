@@ -200,7 +200,7 @@ export function DiveFrameApp() {
   const [gpsOnly, setGpsOnly] = useState(false);
   const [appSiteOnly, setAppSiteOnly] = useState(false);
   const [gasDataOnly, setGasDataOnly] = useState(false);
-  const [shortDiveOnly, setShortDiveOnly] = useState(false);
+  const [durationMinMinutesInput, setDurationMinMinutesInput] = useState("");
   const [dateFrom, setDateFrom] = useState<string | null>(null);
   const [dateTo, setDateTo] = useState<string | null>(null);
   const [computerFilter, setComputerFilter] = useState<string | null>(null);
@@ -228,9 +228,7 @@ export function DiveFrameApp() {
   const [mergeConfirmOpen, setMergeConfirmOpen] = useState(false);
   const [photoMetadataExportOpen, setPhotoMetadataExportOpen] = useState(false);
   const [showOriginalSegments, setShowOriginalSegments] = useState(false);
-  const [shortDiveMaxMinutesInput, setShortDiveMaxMinutesInput] = useState(
-    String(DEFAULT_SHORT_DIVE_MAX_MINUTES),
-  );
+  const [shortDiveMaxMinutesInput, setShortDiveMaxMinutesInput] = useState("");
   const [status, setStatus] = useState(t("loadingLogbook"));
   const [busy, setBusy] = useState(false);
   const [mobileDetail, setMobileDetail] = useState(false);
@@ -657,12 +655,18 @@ export function DiveFrameApp() {
   const shortDiveMaxMinutes = parsePositiveWholeMinutes(
     shortDiveMaxMinutesInput,
   );
+  const durationMinMinutes = parsePositiveWholeMinutes(durationMinMinutesInput);
+  const shortDiveOnly = !durationMinMinutesInput && shortDiveMaxMinutes === DEFAULT_SHORT_DIVE_MAX_MINUTES;
+  const durationRangeInvalid = durationMinMinutes !== null && shortDiveMaxMinutes !== null && durationMinMinutes > shortDiveMaxMinutes;
+  const durationMinInvalid = Boolean(durationMinMinutesInput) && durationMinMinutes === null;
+  const durationMaxInvalid = Boolean(shortDiveMaxMinutesInput) && shortDiveMaxMinutes === null;
   const hasCollapsedActiveFilters =
     namedOnly ||
     unnamedOnly ||
     appSiteOnly ||
     gasDataOnly ||
-    shortDiveOnly ||
+    Boolean(durationMinMinutesInput) ||
+    Boolean(shortDiveMaxMinutesInput) ||
     Boolean(dateFrom) ||
     Boolean(dateTo) ||
     Boolean(computerFilter);
@@ -674,8 +678,8 @@ export function DiveFrameApp() {
     setGpsOnly(false);
     setAppSiteOnly(false);
     setGasDataOnly(false);
-    setShortDiveOnly(false);
-    setShortDiveMaxMinutesInput(String(DEFAULT_SHORT_DIVE_MAX_MINUTES));
+    setDurationMinMinutesInput("");
+    setShortDiveMaxMinutesInput("");
     setDateFrom(null);
     setDateTo(null);
     setComputerFilter(null);
@@ -689,9 +693,8 @@ export function DiveFrameApp() {
       gpsOnly,
       appSiteOnly,
       gasDataOnly,
-      shortDiveMaxMinutes: shortDiveOnly
-        ? (shortDiveMaxMinutes ?? 0)
-        : null,
+      durationMinMinutes: durationMinMinutesInput ? (durationMinMinutes ?? 0) : null,
+      shortDiveMaxMinutes: shortDiveMaxMinutesInput ? (shortDiveMaxMinutes ?? 0) : null,
       dateFrom,
       dateTo,
       computerModel: computerFilter,
@@ -706,13 +709,15 @@ export function DiveFrameApp() {
     computerFilter,
     dateFrom,
     dateTo,
+    durationMinMinutes,
+    durationMinMinutesInput,
     gasDataOnly,
     presentationDives,
     gpsOnly,
     namedOnly,
     query,
     shortDiveMaxMinutes,
-    shortDiveOnly,
+    shortDiveMaxMinutesInput,
     sortOption,
     unnamedOnly,
   ]);
@@ -1685,15 +1690,32 @@ export function DiveFrameApp() {
                       <button
                         type="button"
                         className={`filter-panel-chip ${shortDiveOnly ? "active" : ""}`}
-                        onClick={() => setShortDiveOnly((value) => !value)}
+                        onClick={() => {
+                          setDurationMinMinutesInput("");
+                          setShortDiveMaxMinutesInput(shortDiveOnly ? "" : String(DEFAULT_SHORT_DIVE_MAX_MINUTES));
+                        }}
                         aria-pressed={shortDiveOnly}
                       >
                         <Clock3 size={14} /> {t("shortDives")}
                       </button>
                     </div>
                     <div className="filter-panel-fields">
-                      <label className="filter-panel-field" htmlFor="short-dive-max-minutes">
-                        <span>{t("maxDurationMinutes")}</span>
+                      <div className="filter-panel-field duration-filter">
+                        <span id="duration-filter-label">{t("durationMinutes")}</span>
+                        <div className="duration-filter-inputs">
+                        <input
+                          id="dive-min-minutes"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          step={1}
+                          placeholder={t("durationMin")}
+                          aria-label={t("minimumDurationMinutes")}
+                          aria-describedby={durationRangeInvalid || durationMinInvalid || durationMaxInvalid ? "duration-filter-error" : undefined}
+                          aria-invalid={durationRangeInvalid || durationMinInvalid}
+                          value={durationMinMinutesInput}
+                          onChange={(event) => setDurationMinMinutesInput(event.target.value)}
+                        />
                         <input
                           id="short-dive-max-minutes"
                           type="number"
@@ -1704,9 +1726,16 @@ export function DiveFrameApp() {
                           onChange={(event) =>
                             setShortDiveMaxMinutesInput(event.target.value)
                           }
-                          aria-invalid={shortDiveMaxMinutes === null}
+                          placeholder={t("durationMax")}
+                          aria-label={t("maxDurationMinutes")}
+                          aria-describedby={durationRangeInvalid || durationMinInvalid || durationMaxInvalid ? "duration-filter-error" : undefined}
+                          aria-invalid={durationRangeInvalid || durationMaxInvalid}
                         />
-                      </label>
+                        </div>
+                        {durationRangeInvalid || durationMinInvalid || durationMaxInvalid ? (
+                          <small id="duration-filter-error" role="status">{durationRangeInvalid ? t("durationRangeInvalid") : t("durationPositiveMinutes")}</small>
+                        ) : null}
+                      </div>
                       <label className="filter-panel-field">
                         <span>{t("dateFrom")}</span>
                         <input

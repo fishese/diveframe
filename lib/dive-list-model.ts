@@ -92,6 +92,7 @@ export type DiveListFilters = {
   gpsOnly: boolean;
   appSiteOnly: boolean;
   gasDataOnly: boolean;
+  durationMinMinutes?: number | null;
   shortDiveMaxMinutes: number | null;
   dateFrom: string | null;
   dateTo: string | null;
@@ -149,6 +150,7 @@ export function diveMatchesListFilters(
   const appSiteOnly = filters.appSiteOnly ?? false;
   const gasDataOnly = filters.gasDataOnly ?? false;
   const shortDiveMaxMinutes = filters.shortDiveMaxMinutes ?? null;
+  const durationMinMinutes = filters.durationMinMinutes ?? null;
   const dateFrom = filters.dateFrom ?? null;
   const dateTo = filters.dateTo ?? null;
   const computerModel = filters.computerModel ?? null;
@@ -192,6 +194,12 @@ export function diveMatchesListFilters(
     !isShortDiveCandidate(dive, shortDiveMaxMinutes)
   ) {
     return false;
+  }
+
+  if (durationMinMinutes !== null) {
+    const threshold = parsePositiveWholeMinutes(durationMinMinutes);
+    const duration = dive.durationSeconds;
+    if (threshold === null || typeof duration !== "number" || !Number.isFinite(duration) || duration <= 0 || duration < threshold * 60) return false;
   }
 
   const diveDay = diveDateDay(dive.diveDate);

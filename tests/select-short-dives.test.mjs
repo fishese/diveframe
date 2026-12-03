@@ -30,28 +30,26 @@ const [app, styles, model, en, ja, zhHant] = await Promise.all([
   readFile("lib/app-i18n/zh-Hant.ts", "utf8"),
 ]);
 
-test("the collapsed filter panel owns the short-dive duration control", () => {
+test("the filter panel offers compact duration bounds and a short-dive preset", () => {
   assert.match(model, /export const DEFAULT_SHORT_DIVE_MAX_MINUTES = 3/);
   assert.match(app, /from "@\/lib\/dive-list-model"/);
   assert.match(app, /DEFAULT_SHORT_DIVE_MAX_MINUTES/);
   assert.match(app, /parsePositiveWholeMinutes/);
-  assert.match(
-    app,
-    /useState\(\s*String\(DEFAULT_SHORT_DIVE_MAX_MINUTES\),?\s*\)/,
-  );
+  assert.match(app, /id="dive-min-minutes"/);
   assert.match(app, /id="short-dive-max-minutes"/);
   assert.match(app, /type="number"/);
   assert.match(app, /min=\{1\}/);
   assert.match(app, /step=\{1\}/);
   assert.match(app, /inputMode="numeric"/);
-  assert.match(app, /htmlFor="short-dive-max-minutes"/);
+  assert.match(app, /aria-label=\{t\("minimumDurationMinutes"\)\}/);
   assert.match(app, /t\("maxDurationMinutes"\)/);
   assert.match(app, /className={`filter-panel-chip \$\{shortDiveOnly/);
   assert.match(app, /t\("shortDives"\)/);
-  assert.match(app, /shortDiveMaxMinutes: shortDiveOnly/);
+  assert.match(app, /durationMinMinutes: durationMinMinutesInput/);
+  assert.match(app, /shortDiveMaxMinutes: shortDiveMaxMinutesInput/);
   assert.match(
     app,
-    /const resetFilters = useCallback\([\s\S]*setShortDiveMaxMinutesInput\(String\(DEFAULT_SHORT_DIVE_MAX_MINUTES\)\)/,
+    /const resetFilters = useCallback\([\s\S]*setDurationMinMinutesInput\(""\)[\s\S]*setShortDiveMaxMinutesInput\(""\)/,
   );
   assert.match(
     app,
@@ -107,6 +105,8 @@ test("all three locales ship the new filter and selection strings", () => {
       "gasData",
       "shortDives",
       "maxDurationMinutes",
+      "minimumDurationMinutes",
+      "durationRangeInvalid",
       "selectionTools",
       "selectShown",
       "clearSelection",
