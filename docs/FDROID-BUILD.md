@@ -1,14 +1,12 @@
 # DiveFrame F-Droid build and update guide
 
-Stable release snapshot verified: 2026-10-21 (Asia/Singapore).
-Stable `1.0.31` / code `32` and its signed reference APK are published from
-source `645159213f05fa6e86883de3ad5e2632246dd45b`. The MR recipe builds
-sql.js 1.14.1 from verified source with Debian Emscripten 3.1.69. See the
-[release record](releases/2026-10-21-stable-1.0.31.md) and
-[source-build contract](SQLJS-BUILD.md). Earlier pipeline and job details below
-retain their original verification dates.
+The F-Droid inclusion request [!45472](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/45472)
+is merged. On 2026-12-09 the official repo listed `1.0.31` / code `32`. Its APK
+matched the developer-signed reference byte for byte. The recipe builds sql.js
+1.14.1 with Debian Emscripten 3.1.69. See the [release records](releases/README.md)
+and the [source-build contract](SQLJS-BUILD.md).
 
-An authenticated `glab` read on 2026-10-16 confirmed the MR remains open and
+An authenticated `glab` read on 2026-10-16 confirmed the MR was open and
 mergeable at `e90ec9724f9e11e75dafb5feef1fbdf277c77705`. A community reviewer
 marked it ready, then a maintainer rebase triggered pipeline `2952524506`.
 Metadata, schema, source, lint, rewrite, redirect, and update checks passed,
@@ -28,26 +26,21 @@ F-Droid-specific build contract and the failure that occurred during MR
 - F-Droid must build the default production `assembleRelease` output.
 - Preview is a separate app: `cc.fishese.divelog.preview`. Preview builds
   must never be submitted as F-Droid source or reference APKs.
-- The current submission MR is
+- The original submission MR was
   [!45472](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/45472).
-- The MR recipe is pinned to `1.0.31` / code `32`, production source
+- The inclusion recipe used `1.0.31` / code `32`, production source
   `645159213f05fa6e86883de3ad5e2632246dd45b`, immutable tag `v1.0.31`.
   Recipe branch head `b379909bce2cf02955287e6e05c70fa19ef019ea` also
   compiles sql.js from source after scanning. Its
   [fork pipeline](https://gitlab.com/fishese/fdroiddata/-/pipelines/2971858183)
   passed all nine jobs, including the reference-APK comparison.
-- Web `main` contains later feed/documentation commits while the immutable
-  stable source remains `6451592`. Preview 93 exercised the same R8 application
-  runtime; the stable build uses the production app ID and version.
 - Stable-only auto-update is enabled with `AutoUpdateMode: Version` and
   `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$`. `UpdateCheckData` reads
   the plain production `versionCode` / `versionName` lines from
   `android/app/build.gradle`. Preview versions are applied only on the
-  preview variant and must not be captured by that regex. Because the
-  first-inclusion MR is still open, a new stable tag still needs a recipe
-  update; after merge, matching tags can be picked up automatically.
+  preview variant. F-Droid can pick up matching stable tags automatically.
 
-The staging recipe is:
+The former staging recipe is:
 
 `D:\Projects\Dive log\fdroid-prep\cc.fishese.divelog.yml`
 
@@ -55,7 +48,7 @@ The fork copy used for the MR is:
 
 `D:\Projects\Dive log\fdroid-prep\fdroiddata\metadata\cc.fishese.divelog.yml`
 
-Keep those two files identical apart from line-ending normalization.
+The official production recipe is upstream. These copies document the original submission.
 
 ## Recipe invariants
 
@@ -261,10 +254,9 @@ in this order:
 
 ## Reference APK and reproducibility contract
 
-F-Droid builds from source and signs the distributed APK with its own key.
-`Binaries` points to a developer-signed reference APK so F-Droid can compare
-the built binary reproducibly. The reference APK and source commit must be
-the same production build:
+F-Droid builds from source and compares its result with the developer-signed
+APK at `Binaries`. The distributed DiveFrame APK retains the developer signature.
+Use the same production source for the reference APK:
 
 ```text
 production source tag: vMAJOR.MINOR.PATCH
@@ -274,13 +266,9 @@ application ID:        cc.fishese.divelog
 Gradle task:            assembleRelease
 ```
 
-The reference workflow is
-`.github/workflows/fdroid-reference-apk.yml`. Its current `1.0.31` values
-are hard-coded together for the stable release and check out the exact
-`v1.0.31` source commit. Never use the mutable `preview` release as the
-reference asset. Run `39596491219` built and signed the reference but GitHub
-Actions could not publish the release (HTTP 403); the verified artifact was
-published with the authorized CLI account.
+`.github/workflows/fdroid-reference-apk.yml` pins the version and source commit.
+Verify the published reference APK before exposing the matching stable tag to
+F-Droid's scanner.
 
 ## Previous verified stable release (1.0.29)
 
@@ -321,18 +309,15 @@ Use this sequence for a future accumulated production/F-Droid update:
    `assembleRelease` from that same checkout.
 3. Set the production version name and code. Do not pass Preview properties
    and do not change the default build to `assemblePreview`.
-4. Create the immutable `vMAJOR.MINOR.PATCH` source tag. Never move or reuse
-   a production tag.
-5. Update and run the signed reference workflow from that exact commit. Verify
+4. Pin and run the signed reference workflow for the production commit. Verify
    the reference APK has the production ID, stable version, expected version
    code, and the developer signing key.
-6. Update both recipe copies with the same commit/version/code. Preserve
-   `subdir: android/app`, remove `output`, preserve the `Binaries:` trailing
-   space, keep `submodules: true`, and retain the pinned NDK/native build
-   commands. Do not reintroduce a recipe-level `srclibs` commit.
-7. Run metadata validation and a clean F-Droid build. The MR pipeline should
-   pass `fdroid rewritemeta`, `fdroid lint`, schema validation, source checks,
-   `checkupdates`, `fdroid build`, and `check apk`.
+5. Publish the immutable `vMAJOR.MINOR.PATCH` source tag at the reference commit.
+6. Let F-Droid's stable-tag scanner update the upstream recipe. Preserve
+   `subdir: android/app`, `Binaries:` formatting, `submodules: true`, and the
+   pinned build tools if an explicit recipe change is required.
+7. Check the official F-Droid build, reproducibility result, and listing before
+   advancing the F-Droid channel in the update feed.
 8. Compare the F-Droid build identity and reference identity: package ID,
    version name/code, release output path, source commit, and reference APK
    URL must all agree.
@@ -360,7 +345,7 @@ remain behaviorally aligned. The deliberate differences are:
 | --- | --- | --- |
 | Web/PWA | Hosted deployment, browser origin, browser capabilities, service worker | Client model, parsers, translations, IndexedDB/backup contracts, assets, and user-facing behavior |
 | Preview APK | `assemblePreview`, `.preview` application ID, Preview label, mutable tag, Preview version range, GitHub signing key | The same shared client source and native integration behavior as production |
-| Production/F-Droid APK | Default `assembleRelease`, production application ID, stable version, immutable release/reference tags, F-Droid signing key | The same production source commit and shared behavior; only signing/distribution/version metadata differs |
+| Production/F-Droid APK | Default `assembleRelease`, production application ID, stable version, immutable release/reference tags | The same production source commit, developer signing certificate, and shared behavior |
 
 Before publishing a shared change, compare the web commit, Preview workflow
 target SHA, and intended production/F-Droid commit. If they differ, record the

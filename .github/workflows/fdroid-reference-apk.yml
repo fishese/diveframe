@@ -110,5 +110,4 @@ jobs:
           body: |
             Developer-signed reference APK for DiveFrame 1.0.32.
 
-            This APK is used by F-Droid to verify reproducible builds. The
-            F-Droid-distributed APK is signed with F-Droid's separate key.
+            F-Droid verifies its reproducible build against this APK.
