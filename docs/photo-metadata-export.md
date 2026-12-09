@@ -3,8 +3,9 @@
 The selected-dives action exports one offline UTF-8 JSON file, including for a
 single selection. It is a read-only projection and needs no profile samples.
 The review dialog shows omissions and time uncertainty before saving. Browser
-and PWA use the existing download helper; Android saves to Downloads and offers
-sharing. A dismissed share sheet does not undo a successful save.
+and PWA use the existing download helper. Android saves to Downloads on Android
+10 or later, or to an app folder on Android 7–9, and offers sharing in both cases.
+A dismissed share sheet does not undo a successful save.
 
 ## Contract
 

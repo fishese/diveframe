@@ -316,10 +316,12 @@ export function buildDiveListRows<T extends DiveListItem>(
 
 export function flattenDiveListRows<T extends DiveListItem>(
   rows: readonly DiveListRow<T>[],
+  collapsedTripIds?: ReadonlySet<string>,
 ): T[] {
-  return rows.flatMap((row) =>
-    row.kind === "solo" ? [row.dive] : row.dives,
-  );
+  return rows.flatMap((row) => {
+    if (row.kind === "solo") return [row.dive];
+    return collapsedTripIds?.has(row.trip.id) ? [] : row.dives;
+  });
 }
 
 function anchorDive<T extends DiveListItem>(row: DiveListRow<T>): T {

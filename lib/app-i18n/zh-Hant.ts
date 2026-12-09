@@ -525,6 +525,7 @@ export const zhHant: Record<keyof typeof en, string> = {
   restoringBackup: "正在還原應用程式資料及圖片…",
 
   importBackupFailed: "無法匯入此備份。",
+  backupMergeGroupConflict: "備份與此潛水日誌的合併紀錄包含相同片段。請先在此日誌解除相關潛水的合併，再試一次。",
   dangerZone: "危險操作",
   eraseLocalDataTitle: "清除資料",
   eraseLocalDataDescription: "選擇只重設已匯入的潛水紀錄，或完全清除此瀏覽器內的 DiveFrame 資料。",

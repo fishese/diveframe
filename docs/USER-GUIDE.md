@@ -356,13 +356,10 @@ confirm any non-empty password. DiveFrame does not store or recover it.
 To replace an encrypted backup with an unencrypted one, import it and export a
 new backup without selecting password protection.
 
-In the Android app there is no browser download, so DiveFrame writes exports
-into the phone's public **Downloads** folder and the status line reports the
-file name. **Send a copy** then opens the Android share sheet to move the
-backup off the phone. **Import app data** uses the normal Android file picker,
-so a backup saved in Downloads can be re-imported directly. Composer images,
-share cards, app-data backups, and updated or generated Subsurface files are saved the same
-way.
+On Android 10 and later, DiveFrame saves exports in **Downloads**. On Android
+7–9, it saves them in an app folder. The status line reports where the file was
+saved. Use **Send a copy** to move a backup to another app or location through
+the Android share sheet. **Import app data** uses the Android file picker.
 
 When importing an encrypted backup, DiveFrame asks for its password before
 showing the normal preview. Unencrypted and older backups remain supported.
@@ -374,6 +371,8 @@ checksum are identified as legacy backups. Nothing is written until you choose:
   current device. When an ID matches, the complete backup record replaces the
   local record rather than merging individual fields. Photos with different
   IDs are both kept; an exact matching photo ID is replaced by the backup copy.
+  If the same dive segment would belong to two merge groups, the import stops
+  before writing any data. Unmerge the affected dives in this logbook and retry.
 - **Replace dives with backup** replaces the dive-domain records (dives, source
   mappings, site contributions, BLE raw/checkpoint records, trips, and
   segment-merge groups) while keeping dive photos, composer settings and

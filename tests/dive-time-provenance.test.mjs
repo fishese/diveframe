@@ -215,6 +215,27 @@ test("canonical imports, reimports and stored-dive merges retain evidence only f
   assert.deepEqual(storage.hydrateDive(JSON.parse(JSON.stringify(utc))).timeProvenance, utc.timeProvenance);
 });
 
+test("date-only dives and local clocks display without timezone or DST shifts", async () => {
+  const { displayedDiveTime, formatLogbookDiveDate } = await import(await moduleUrl("lib/display-dive-time.ts"));
+  const previousTZ = process.env.TZ;
+  try {
+    for (const [zone, expectedZoned] of [
+      ["America/Los_Angeles", "2026-03-07T09:30:00"],
+      ["Asia/Singapore", "2026-03-08T01:30:00"],
+    ]) {
+      process.env.TZ = zone;
+      assert.equal(formatLogbookDiveDate("2026-03-08", "en", "Unknown"), "Mar 8, 2026");
+      assert.equal(formatLogbookDiveDate("2026-03-08 02:30:00", "en", "Unknown"), "Mar 8, 2026, 02:30");
+      assert.equal(displayedDiveTime("2026-03-08 02:30:00"), "2026-03-08T02:30:00");
+      assert.equal(displayedDiveTime("2026-03-08T02:30:00+09:00"), expectedZoned);
+      assert.equal(displayedDiveTime("2026-03-08"), null);
+    }
+  } finally {
+    if (previousTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTZ;
+  }
+});
+
 test("editing a dive stores a validated local clock without changing unrelated details", async () => {
   const source = await readFile("lib/indexed-db.ts", "utf8");
   const tree = ts.createSourceFile("indexed-db.ts", source, ts.ScriptTarget.Latest, true);

@@ -268,9 +268,10 @@ test("Preview Android identity is isolated from production", async () => {
   assert.match(buildGradle, /previewVersionCode/);
   assert.match(buildGradle, /previewVersionName/);
   assert.match(buildGradle, /preview\s*\{[\s\S]*applicationIdSuffix "\.preview"/);
-  assert.match(buildGradle, /defaultConfig\s*\{[\s\S]*versionCode 32[\s\S]*versionName "1\.0\.31"/);
-  assert.match(buildGradle, /^\s*versionCode 32$/m);
-  assert.match(buildGradle, /^\s*versionName "1\.0\.31"$/m);
+  const productionConfig = buildGradle.match(/defaultConfig\s*\{([^}]*)\}/)?.[1];
+  assert.ok(productionConfig);
+  assert.match(productionConfig, /^\s*versionCode [1-9]\d*$/m);
+  assert.match(productionConfig, /^\s*versionName "\d+\.\d+\.\d+"$/m);
   assert.match(buildGradle, /withBuildType\("preview"\)/);
   assert.match(buildGradle, /output\.versionCode\.set\(configuredPreviewVersionCode\.toInteger\(\)\)/);
   assert.match(buildGradle, /output\.versionName\.set\(configuredPreviewVersionName\)/);

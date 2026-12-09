@@ -1058,9 +1058,7 @@ export async function saveLocalAppPreferences(
     >
   >,
 ) {
-  // Theme, language, What's New, and composer defaults can save concurrently.
-  // Read and merge inside the write transaction so unrelated fields are not
-  // overwritten by a stale snapshot from a separate read transaction.
+  // Merge inside the transaction to preserve concurrent preference updates.
   const database = await openDatabase();
   const transaction = database.transaction(APP_PREFERENCES_STORE, "readwrite");
   const store = transaction.objectStore(APP_PREFERENCES_STORE);
@@ -2011,12 +2009,38 @@ export async function exportLocalBackupSnapshot(): Promise<LocalBackupSnapshot> 
   };
 }
 
+export class BackupMergeGroupConflictError extends Error {
+  constructor() {
+    super("The backup and local logbook contain overlapping dive merge groups.");
+    this.name = "BackupMergeGroupConflictError";
+  }
+}
+
 export async function importLocalBackupSnapshot(
   snapshot: LocalBackupSnapshot,
   mode: BackupImportMode = "merge",
 ) {
   const database = await openDatabase();
   const transaction = database.transaction([...ALL_STORE_NAMES], "readwrite");
+  const incomingGroups = snapshot.diveMergeGroups ?? [];
+  if (mode === "merge" && incomingGroups.length > 0) {
+    const localGroups = await request<LocalDiveMergeGroup[]>(
+      transaction.objectStore(MERGE_GROUPS_STORE).getAll(),
+    );
+    const finalGroups = new Map(localGroups.map((group) => [group.id, group]));
+    for (const group of incomingGroups) finalGroups.set(group.id, group);
+
+    const memberIds = new Set<string>();
+    for (const group of finalGroups.values()) {
+      for (const id of group.memberDiveIds) {
+        if (memberIds.has(id)) {
+          transaction.abort();
+          throw new BackupMergeGroupConflictError();
+        }
+        memberIds.add(id);
+      }
+    }
+  }
   const recordsByStore: Array<[string, unknown[]]> = [
     [DIVES_STORE, snapshot.dives],
     [SOURCES_STORE, snapshot.sourceRecords],
@@ -2032,7 +2056,7 @@ export async function importLocalBackupSnapshot(
     [TRIPS_STORE, snapshot.trips],
     [SUPPLEMENTARY_CATALOG_STORE, snapshot.supplementaryCatalog],
     [DIVE_MEMOS_STORE, snapshot.diveMemos],
-    [MERGE_GROUPS_STORE, snapshot.diveMergeGroups ?? []],
+    [MERGE_GROUPS_STORE, incomingGroups],
   ];
   const replacedStoreNames = new Set(
     mode === "replace"
@@ -2055,9 +2079,7 @@ export async function importLocalBackupSnapshot(
     records.forEach((record) => store.put(record));
   }
   await transactionComplete(transaction);
-  notifyLocalDataChanged(
-    mode === "merge" ? "backup-restore" : "backup-restore",
-  );
+  notifyLocalDataChanged("backup-restore");
   const importedStore = (storeName: string) =>
     storesToImport.some(([name]) => name === storeName);
   return {
@@ -2097,8 +2119,7 @@ export async function clearLocalDivePhotos() {
 }
 
 export async function getLocalBackupSizeEstimate() {
-  // Estimate from stored sizes and metadata JSON only. Do not build a full
-  // backup snapshot or base64-encode media just to show a size warning.
+  // Use stored sizes instead of encoding media for the estimate.
   const database = await openDatabase();
   const transaction = database.transaction([...ALL_STORE_NAMES]);
   const [
@@ -2470,8 +2491,7 @@ function mergeDive(
     incoming.source === "shearwater" || incoming.source === "shearwater-ble";
   const core = <T>(next: T | null, current: T | null | undefined) =>
     preferIncoming && next !== null ? next : (current ?? next);
-  // Choose evidence from the same record as the chosen date, even when another
-  // import has identical-looking components with a different time basis.
+  // Identical clock text can have different provenance.
   const dateOwner = existing?.timeProvenance?.source === "user" && readDiveTimeProvenance(existing)
     ? existing : preferIncoming && incoming.diveDate !== null
     ? incoming : existing?.diveDate != null ? existing : incoming;

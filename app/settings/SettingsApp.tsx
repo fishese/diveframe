@@ -38,6 +38,7 @@ import {
 } from "@/lib/app-backup";
 import {
   addLocalBackgrounds,
+  BackupMergeGroupConflictError,
   clearAllLocalData,
   clearLocalDiveData,
   clearLocalDivePhotos,
@@ -660,7 +661,9 @@ export function SettingsApp() {
             : t("importReplaceComplete", result),
       );
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : t("importBackupFailed"));
+      setStatus(error instanceof BackupMergeGroupConflictError
+        ? t("backupMergeGroupConflict")
+        : error instanceof Error ? error.message : t("importBackupFailed"));
     } finally {
       setBusy(false);
     }

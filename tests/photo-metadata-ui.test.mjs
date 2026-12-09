@@ -25,7 +25,7 @@ const translations = await Promise.all(
 test("photo metadata export reuses the visible projected selection", () => {
   assert.match(
     app,
-    /const photoMetadataExportDives = visibleSelectedDiveIds\(\)[\s\S]*presentationDives\.find/,
+    /const photoMetadataExportDives = useMemo\([\s\S]*?visibleSelectedIds\.map\(\(id\) => visibleDivesById\.get\(id\)\)/,
   );
   assert.match(app, /dives=\{photoMetadataExportDives\}/);
   assert.match(app, /memberDives=\{dives\}/);

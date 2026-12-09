@@ -526,6 +526,7 @@ export const ja: Record<keyof typeof en, string> = {
   restoringBackup: "アプリデータと画像を復元中…",
 
   importBackupFailed: "このバックアップを読み込めませんでした。",
+  backupMergeGroupConflict: "バックアップとこのログブックで、一部のダイブ区間の結合が重複しています。このログブックで該当するダイブの結合を解除してから、再試行してください。",
   dangerZone: "危険な操作",
   eraseLocalDataTitle: "ローカルデータを消去",
   eraseLocalDataDescription: "読み込んだダイブ記録だけをリセットするか、このブラウザーからDiveFrameのデータをすべて消去するか選びます。",

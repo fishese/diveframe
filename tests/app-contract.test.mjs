@@ -199,7 +199,7 @@ test("ships the DiveFrame import, map, photo, and composer workflow", async () =
   assert.match(app, /onDeletePhoto/);
   assert.match(app, /t\("addPhotos"\)/);
   assert.match(app, /show-mobile-detail/);
-  assert.match(app, /hourCycle: "h23"/);
+  assert.match(app, /formatLogbookDiveDate\(dive\.diveDate, language, t\("dateUnknown"\)\)/);
   assert.match(app, /getElementById\("dive-gallery"\)/);
   assert.match(app, /href=\{`\/compose\?dive=\$\{encodeURIComponent\(composeDiveId\)\}`\}/);
   assert.doesNotMatch(app, /href="#dive-gallery"/);
@@ -659,11 +659,9 @@ test("ships the DiveFrame import, map, photo, and composer workflow", async () =
   assert.match(appI18n, /deleteTripConfirmWithDives/);
   assert.match(app, /resetTripEditorDrafts/);
   assert.match(app, /requestAnimationFrame\(\(\) => \{\s*setTripDraft/);
-  assert.match(app, /visibleDiveIds/);
-  assert.match(app, /function visibleSelectedDiveIds/);
-  assert.match(app, /const ids = visibleSelectedDiveIds\(\);/);
-  assert.match(app, /const visibleSelectedCount = visibleSelectedDiveIds\(\)\.length;/);
-  assert.doesNotMatch(app, /\}, \[visibleDiveIds\]\);/);
+  assert.match(app, /flattenDiveListRows\(diveListRows, collapsedTripIds\)/);
+  assert.match(app, /selectedDiveIds\]\.filter\(\(id\) => visibleDivesById\.has\(id\)\)/);
+  assert.match(app, /const ids = visibleSelectedIds;/);
   assert.match(app, /onClick=\{\(\) => void onDeleteTrip\(dive\.tripId as string\)\}/);
   assert.doesNotMatch(app, /onClick=\{\(\) => void onDeleteTrip\(tripDraft\)\}/);
   assert.match(app, /const tripName = trips\.find\(\(trip\) => trip\.id === tripId\)\?\.name/);

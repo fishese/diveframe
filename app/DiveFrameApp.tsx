@@ -160,7 +160,7 @@ import { ImportGuide } from "./components/ImportGuide";
 import { MemoDiveMatchHints } from "./components/MemoDiveMatchHints";
 import { DiveSiteSuggestions } from "./components/DiveSiteSuggestions";
 import { PhotoMetadataExportDialog } from "./components/PhotoMetadataExportDialog";
-import { displayedDiveTime } from "@/lib/display-dive-time";
+import { displayedDiveTime, formatLogbookDiveDate } from "@/lib/display-dive-time";
 import type { DiveMemo } from "@/lib/dive-memos";
 import {
   diveNeedsPlaceNameHint,
@@ -234,8 +234,7 @@ export function DiveFrameApp() {
   const [mobileDetail, setMobileDetail] = useState(false);
   const [bleImportOpen, setBleImportOpen] = useState(false);
   const [importGuideOpen, setImportGuideOpen] = useState(false);
-  // Resolved after mount: the server render and the static export both report
-  // the web platform, so checking during render would hide the control forever.
+  // Static renders cannot detect Capacitor.
   const [bleImportAvailable, setBleImportAvailable] = useState(false);
   const refreshGenerationRef = useRef(0);
   const scrolledDiveDetailRef = useRef<string | null>(null);
@@ -364,8 +363,7 @@ export function DiveFrameApp() {
     const sync = () => {
       if (!desktopQuery.matches) return;
       const lock = lockY();
-      // Clamp only — do not toggle overflow:hidden on html/body; that breaks
-      // position:sticky and makes the top bar disappear at max scroll.
+      // Hiding root overflow breaks the sticky top bar.
       if (window.scrollY > lock) {
         window.scrollTo(0, lock);
       }
@@ -379,8 +377,7 @@ export function DiveFrameApp() {
       });
     };
 
-    // Benign browser signal when a ResizeObserver callback causes more layout
-    // work in the same frame; vinext's overlay otherwise treats it as fatal.
+    // Vinext treats benign ResizeObserver warnings as fatal.
     const onResizeObserverNoise = (event: ErrorEvent) => {
       if (
         typeof event.message === "string" &&
@@ -412,8 +409,7 @@ export function DiveFrameApp() {
       if (!mobileDetail) scrolledDiveDetailRef.current = null;
       return;
     }
-    // Only auto-scroll once per dive open from ?dive=. Re-running was
-    // yanking the page back to the detail hero after Share image → gallery.
+    // Keep gallery navigation from re-scrolling the dive detail.
     if (scrolledDiveDetailRef.current === requestedDiveId) return;
     scrolledDiveDetailRef.current = requestedDiveId;
     const frame = window.requestAnimationFrame(() => {
@@ -426,8 +422,7 @@ export function DiveFrameApp() {
   }, [mobileDetail, selectedId]);
 
   useEffect(() => {
-    // Capability is client-only. Defer the state update so the static/server
-    // render stays identical during hydration.
+    // Defer client capability detection until after hydration.
     const frame = window.requestAnimationFrame(() => {
       setBleImportAvailable(diveComputerCapability.isAvailable());
     });
@@ -490,8 +485,7 @@ export function DiveFrameApp() {
       }
     }
     if (!returnToDiveId) return;
-    // Wait until the list is shown again (mobile detail unmounts it) before
-    // pinning the current dive to the top of the viewport.
+    // Wait for the mobile list to remount before scrolling to the dive.
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         document
@@ -591,8 +585,7 @@ export function DiveFrameApp() {
           } catch (error) {
             if ((error as DOMException)?.name === "AbortError") throw error;
             attempted = true;
-            // Network/CORS failures still count as attempted so the UI does not
-            // stay on “Resolving…” forever.
+            // Failed requests must also clear “Resolving…”.
           } finally {
             if (attempted) attemptedIds.push(dive.id);
           }
@@ -728,8 +721,8 @@ export function DiveFrameApp() {
   );
 
   const orderedVisibleDives = useMemo(
-    () => flattenDiveListRows(diveListRows),
-    [diveListRows],
+    () => flattenDiveListRows(diveListRows, collapsedTripIds),
+    [diveListRows, collapsedTripIds],
   );
 
   const selectedVisibleIndex = selectedId
@@ -742,9 +735,9 @@ export function DiveFrameApp() {
       ? orderedVisibleDives[selectedVisibleIndex + 1]
       : null;
 
-  const visibleDiveIds = useMemo(
-    () => new Set(visibleDives.map((dive) => dive.id)),
-    [visibleDives],
+  const visibleDivesById = useMemo(
+    () => new Map(orderedVisibleDives.map((dive) => [dive.id, dive])),
+    [orderedVisibleDives],
   );
 
   const stats = useMemo(() => {
@@ -852,8 +845,6 @@ export function DiveFrameApp() {
       if (includesRealDive) {
         await deleteLocalDiveBySource("uddf", SAMPLE_DIVE_SOURCE_ID);
       }
-      // If the sample file and a real log are selected together, do not
-      // reinsert the sample immediately after removing its existing copy.
       await upsertLocalDives(preparedImport.dives);
       await refreshDives();
     } catch (error) {
@@ -1082,8 +1073,6 @@ export function DiveFrameApp() {
   function chooseDive(id: string) {
     setSelectedId(id);
     setMobileDetail(true);
-    // Mobile detail replaces the list in the same window scroller; land on the
-    // dive hero (not the overview "Your logs, enhanced." block above it).
     scrolledDiveDetailRef.current = id;
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -1146,28 +1135,33 @@ export function DiveFrameApp() {
     });
   }
 
-  function visibleSelectedDiveIds() {
-    return Array.from(selectedDiveIds).filter((id) => visibleDiveIds.has(id));
-  }
-
-  const visibleSelectedCount = visibleSelectedDiveIds().length;
-  const photoMetadataExportDives = visibleSelectedDiveIds()
-    .map((id) => presentationDives.find((dive) => dive.id === id))
-    .filter((dive): dive is Dive => Boolean(dive));
+  const visibleSelectedIds = useMemo(
+    () => [...selectedDiveIds].filter((id) => visibleDivesById.has(id)),
+    [selectedDiveIds, visibleDivesById],
+  );
+  const visibleSelectedCount = visibleSelectedIds.length;
+  const photoMetadataExportDives = useMemo(
+    () => photoMetadataExportOpen
+      ? visibleSelectedIds.map((id) => visibleDivesById.get(id)).filter((dive) => dive !== undefined)
+      : [],
+    [photoMetadataExportOpen, visibleDivesById, visibleSelectedIds],
+  );
   const selectedMergedOnly =
     visibleSelectedCount > 0 &&
-    visibleSelectedDiveIds().every((id) => isMergePresentationId(id));
-  const mergeSelectionIds = expandSelectionToOriginalIds(
-    visibleSelectedDiveIds(),
-    mergeGroups,
+    visibleSelectedIds.every((id) => isMergePresentationId(id));
+  const mergeSelectionIds = useMemo(
+    () => mergeConfirmOpen ? expandSelectionToOriginalIds(visibleSelectedIds, mergeGroups) : [],
+    [mergeConfirmOpen, visibleSelectedIds, mergeGroups],
   );
-  const mergePreviewMembers = mergeSelectionIds
-    .map((id) => dives.find((dive) => dive.id === id))
-    .filter((dive): dive is Dive => Boolean(dive));
-  const mergePreview = evaluateSegmentMerge(mergePreviewMembers);
+  const mergePreview = useMemo(() => {
+    if (!mergeConfirmOpen) return null;
+    const byId = new Map(dives.map((dive) => [dive.id, dive]));
+    const members = mergeSelectionIds.map((id) => byId.get(id)).filter((dive) => dive !== undefined);
+    return evaluateSegmentMerge(members);
+  }, [dives, mergeConfirmOpen, mergeSelectionIds]);
 
   async function mergeSelectedSegments() {
-    if (!mergePreview.ok || mergeSelectionIds.length < 2) return;
+    if (!mergePreview?.ok || mergeSelectionIds.length < 2) return;
     setBusy(true);
     setStatus(t("mergingSegments"));
     try {
@@ -1205,7 +1199,7 @@ export function DiveFrameApp() {
     }
   }
   function selectVisibleDives() {
-    setSelectedDiveIds(new Set(visibleDives.map((dive) => dive.id)));
+    setSelectedDiveIds(new Set(visibleDivesById.keys()));
   }
 
   function clearSelection() {
@@ -1214,7 +1208,7 @@ export function DiveFrameApp() {
 
   async function createTripFromSelection(name: string) {
     const ids = expandSelectionToOriginalIds(
-      visibleSelectedDiveIds(),
+      visibleSelectedIds,
       mergeGroups,
     );
     if (!ids.length || !name.trim()) return;
@@ -1236,7 +1230,7 @@ export function DiveFrameApp() {
 
   async function addSelectionToTrip(tripId: string) {
     const ids = expandSelectionToOriginalIds(
-      visibleSelectedDiveIds(),
+      visibleSelectedIds,
       mergeGroups,
     );
     if (!ids.length || !tripId) return;
@@ -1257,7 +1251,7 @@ export function DiveFrameApp() {
 
   async function removeSelectionFromTrip() {
     const ids = expandSelectionToOriginalIds(
-      visibleSelectedDiveIds(),
+      visibleSelectedIds,
       mergeGroups,
     );
     if (!ids.length) return;
@@ -1276,7 +1270,7 @@ export function DiveFrameApp() {
   }
 
   async function deleteSelectedDives() {
-    const ids = visibleSelectedDiveIds();
+    const ids = visibleSelectedIds;
     if (!ids.length) return false;
     const presentationIds = ids.filter((id) => isMergePresentationId(id));
     const originalIds = ids.filter((id) => !isMergePresentationId(id));
@@ -1789,7 +1783,7 @@ export function DiveFrameApp() {
                           type="button"
                           className="button button-secondary"
                           onClick={selectVisibleDives}
-                          disabled={busy || !visibleDives.length}
+                          disabled={busy || !visibleDivesById.size}
                           aria-describedby="select-visible-dives-hint"
                         >
                           {t("selectShown")}
@@ -2157,7 +2151,7 @@ export function DiveFrameApp() {
         />
       ) : null}
 
-      {mergeConfirmOpen ? (
+      {mergePreview ? (
         <div
           className="photo-location-help-backdrop"
           role="presentation"
@@ -2400,7 +2394,7 @@ function DiveRowButton({
       </span>
       <span className="dive-summary">
         <strong>{displaySite(dive, t("unnamedDiveSite"))}</strong>
-        <span>{formatDate(dive.diveDate, language, t("dateUnknown"))}</span>
+        <span>{formatLogbookDiveDate(dive.diveDate, language, t("dateUnknown"))}</span>
         {mergedSegmentCount && mergedSegmentCount > 1 ? (
           <span className="merged-segment-badge">
             {t("mergedSegmentsBadge", { count: mergedSegmentCount })}
@@ -2615,9 +2609,7 @@ function DiveDetail({
     setTripRenameDraft("");
   }
 
-  // A trip can change after an async create/assign/delete. Deferring the draft
-  // reset avoids a synchronous effect cascade while keeping the open editor in
-  // sync with the persisted assignment.
+  // Defer the draft reset to avoid an effect cascade after trip edits.
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       setTripDraft(dive.tripId ?? "");
@@ -2839,8 +2831,7 @@ function DiveDetail({
     setPhotoGpsStatus(null);
 
     if (!photoLocationCapability.isAvailable()) {
-      // Keep this synchronous with the click so mobile browsers allow the
-      // system file picker to open.
+      // Mobile file pickers require a synchronous user gesture.
       photoLocationInputRef.current?.click();
       return;
     }
@@ -2888,8 +2879,7 @@ function DiveDetail({
     dive.cylinderPresetId ?? defaultCylinderPresetId,
   );
   const cylinderVolumeL = dive.cylinderVolumeL ?? selectedCylinder.volumeL;
-  // A merged presentation may span a surface gap or a cylinder change. Keep
-  // SAC on the immutable original segments until continuity can be proven.
+  // Surface gaps and cylinder changes can invalidate merged SAC.
   const sacRate = dive.mergeGroupId || dive.gasConflict
     ? null
     : calculateSacLitresPerMinute({
@@ -3041,7 +3031,7 @@ function DiveDetail({
               </span>
             ) : null}
           </div>
-          <span>{formatDate(dive.diveDate, language, t("dateUnknown"))}</span>
+          <span>{formatLogbookDiveDate(dive.diveDate, language, t("dateUnknown"))}</span>
         </div>
         <div className="detail-hero-site-row">
           <div className="detail-hero-site-title">
@@ -4029,8 +4019,7 @@ function DiveProfilePanel({ dive }: { dive: Dive }) {
       const nextWidth = Math.round(width * pixelRatio);
       const nextHeight = Math.round(height * pixelRatio);
       const nextCssHeight = `${height}px`;
-      // Skip no-op updates — writing canvas size/style inside ResizeObserver
-      // re-triggers observation and can surface the "loop completed" error.
+      // Avoid ResizeObserver loops when the canvas size is unchanged.
       if (
         !force &&
         canvas.width === nextWidth &&
@@ -4195,27 +4184,6 @@ function sourceDiveNumber(dive: Dive, source: string) {
 
 function delay(milliseconds: number) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-function formatDate(value: string | null, language: AppLanguage, fallback: string) {
-  if (!value) return fallback;
-  const date = new Date(value.replace(" ", "T"));
-  if (Number.isNaN(date.getTime())) return value;
-  const locale =
-    language === "zh-Hant" ? "zh-HK" : language === "ja" ? "ja-JP" : "en";
-  const datePart = new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(date);
-  // Keep date-only strings as dates; otherwise append 24h HH:MM.
-  if (!/[T ]\d{1,2}:\d{2}/.test(value)) return datePart;
-  const timePart = new Intl.DateTimeFormat(locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(date);
-  return `${datePart}, ${timePart}`;
 }
 
 function averageDepthForDive(dive: Dive) {

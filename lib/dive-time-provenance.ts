@@ -1,7 +1,5 @@
-/** Evidence attached to the particular value chosen as a canonical dive's date.
- * Optional on existing v12 saves and format-5 backups; never infer it from sources[].
- */
 export type DiveTimeBasis = "utc" | "offset_aware" | "local_unverified" | "unknown";
+/** Optional evidence bound to the stored timestamp in v12 saves and v5 backups. */
 export type DiveTimeProvenance = {
   version: 1;
   storedValue: string | null;

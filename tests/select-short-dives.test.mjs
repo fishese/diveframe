@@ -61,7 +61,7 @@ test("Select shown replaces selection with exactly the visible filtered dives", 
   const selectVisible = namedFunction(app, "selectVisibleDives");
   const clearSelection = namedFunction(app, "clearSelection");
 
-  assert.match(selectVisible, /new Set\(visibleDives\.map\(\(dive\) => dive\.id\)\)/);
+  assert.match(selectVisible, /new Set\(visibleDivesById\.keys\(\)\)/);
   assert.doesNotMatch(
     selectVisible,
     /deleteLocalDives|deleteSelectedDives|deleteLocalDive\(/,

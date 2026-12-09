@@ -532,6 +532,7 @@ export const en = {
   restoringBackup: "Restoring app data and images…",
 
   importBackupFailed: "Failed to import this backup.",
+  backupMergeGroupConflict: "The backup and this logbook group some of the same dive segments differently. Unmerge the affected dives in this logbook, then try again.",
   dangerZone: "Danger zone",
   eraseLocalDataTitle: "Erase local data",
   eraseLocalDataDescription: "Choose whether to reset only imported dive records or completely clear DiveFrame from this browser.",

@@ -28,7 +28,6 @@ export type PhotoMetadataOptions = {
   language?: "en" | "zh-Hant" | "ja";
   exportedAt: string;
   memberDives?: readonly PhotoMetadataDive[];
-  /** Explicit user-selected display clocks, never inferred from sources. */
   assumedLocalTimes?: Readonly<Record<string, string>>;
 };
 
@@ -38,7 +37,7 @@ const duration = (value: unknown) => finite(value) && value > 0 ? value : null;
 const line = (value: string | null | undefined) => value?.replace(/\s+/gu, " ").trim() || null;
 const compareId = (a: { id: string }, b: { id: string }) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
-/** Pure projection. ID order provides reproducibility, never chronological meaning. */
+/** Sort IDs for reproducible output. */
 export function buildPhotoMetadataExport(dives: readonly PhotoMetadataDive[], options: PhotoMetadataOptions) {
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(options.exportedAt) ||
       !parseSourceDateTime(options.exportedAt)?.utc) throw new Error("Invalid export instant");
@@ -58,7 +57,7 @@ export function buildPhotoMetadataExport(dives: readonly PhotoMetadataDive[], op
         const time = member && resolveDiveTime({ diveDate: member.diveDate ?? null, timeProvenance: member.timeProvenance });
         return { time, seconds: duration(member?.durationSeconds) };
       });
-      // Unverified wall clocks cannot establish a shared timeline, even when their text agrees.
+      // Unverified clocks cannot establish a shared timeline.
       if (dive.mergeStale || ids.length < 2 || resolved.some(({ time, seconds }) =>
         !time?.utc || !["utc", "offset_aware"].includes(time.basis) || seconds === null)) {
         start = unknownStart();

@@ -1,0 +1,4 @@
+Export photo metadata from selected dives and correct local dive times. Filter
+dives by minimum and maximum duration. Bulk actions respect collapsed trips,
+backup restores catch overlapping merge groups, and Android 7–9 exports can be
+shared without overwriting earlier files.

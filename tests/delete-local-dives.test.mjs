@@ -133,7 +133,7 @@ test("Delete selected confirms the visible count and does not delete hidden IDs"
   assert.match(app, /deleteLocalDives,/);
   assert.match(
     deleteSelected,
-    /const ids = visibleSelectedDiveIds\(\);/,
+    /const ids = visibleSelectedIds;/,
     "delete only currently visible selected IDs",
   );
   assert.match(deleteSelected, /await deleteLocalDives\(originalIds\)/);

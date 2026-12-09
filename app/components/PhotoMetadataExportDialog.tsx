@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppBackHandler } from "../AppBackProvider";
 import type { AppTranslate } from "@/lib/app-i18n";
 import { saveExportFile, savedFileNotice, shareAfterExport } from "@/lib/file-export";
@@ -35,21 +35,32 @@ export function PhotoMetadataExportDialog({
   const [descriptionLanguage, setDescriptionLanguage] =
     useState<DescriptionLanguage>("en");
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const openedAt = useMemo(() => new Date().toISOString(), []);
 
-  const options = {
+  const assumedLocalTimes = useMemo(() => assumeLocal ? Object.fromEntries(dives.flatMap((dive) => {
+    const displayed = displayedDiveTime(dive.diveDate);
+    return displayed ? [[dive.id, displayed]] : [];
+  })) : undefined, [assumeLocal, dives]);
+  const options = useMemo(() => ({
     includeBuddies,
     includeMaxDepth,
     depthUnit,
     language: descriptionLanguage,
     exportedAt: openedAt,
     memberDives,
-    assumedLocalTimes: assumeLocal ? Object.fromEntries(dives.flatMap((dive) => {
-      const displayed = displayedDiveTime(dive.diveDate);
-      return displayed ? [[dive.id, displayed]] : [];
-    })) : undefined,
-  } as const;
-  const preview = buildPhotoMetadataExport(dives, options);
+    assumedLocalTimes,
+  }), [includeBuddies, includeMaxDepth, depthUnit, descriptionLanguage, openedAt, memberDives, assumedLocalTimes]);
+  const preview = useMemo(() => buildPhotoMetadataExport(dives, options), [dives, options]);
+
+  useEffect(() => {
+    const previous = document.activeElement;
+    panelRef.current?.focus();
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, []);
 
   useAppBackHandler(() => {
     if (!saving) onClose();
@@ -58,6 +69,7 @@ export function PhotoMetadataExportDialog({
 
   async function exportFile() {
     if (!dives.length || saving) return;
+    setSaveError(null);
     setSaving(true);
     onStatus(t("photoMetadataExportSaving"));
     try {
@@ -80,11 +92,11 @@ export function PhotoMetadataExportDialog({
       onStatus(notice ?? t("photoMetadataExportSaved", { fileName: saved.fileName }));
       onClose();
     } catch (error) {
-      onStatus(
-        error instanceof Error && error.message
-          ? `${t("photoMetadataExportFailed")} ${error.message}`
-          : t("photoMetadataExportFailed"),
-      );
+      const message = error instanceof Error && error.message
+        ? `${t("photoMetadataExportFailed")} ${error.message}`
+        : t("photoMetadataExportFailed");
+      setSaveError(message);
+      onStatus(message);
     } finally {
       setSaving(false);
     }
@@ -99,11 +111,33 @@ export function PhotoMetadataExportDialog({
       }}
     >
       <section
+        ref={panelRef}
         className="photo-location-help-panel photo-metadata-export-panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby="photo-metadata-export-title"
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !saving) {
+            event.preventDefault();
+            onClose();
+          }
+          if (event.key !== "Tab") return;
+          const panel = event.currentTarget;
+          const controls = panel.querySelectorAll<HTMLElement>("button:enabled, input:enabled, select:enabled");
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (!first || !last) {
+            event.preventDefault();
+          } else if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }}
       >
         <header className="photo-location-help-header">
           <div>
@@ -216,6 +250,7 @@ export function PhotoMetadataExportDialog({
           })}
         </div>
 
+        {saveError ? <p role="alert">{saveError}</p> : null}
         <div className="details-editor-actions">
           <button type="button" className="button button-quiet" disabled={saving} onClick={onClose}>
             {t("cancel")}

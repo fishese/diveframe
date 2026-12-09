@@ -8,6 +8,8 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 
+import androidx.core.content.FileProvider;
+
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -23,14 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Writes exports (app backups, updated logs, share cards) into the public
- * Downloads folder. The WebView ignores {@code <a download>} blob URLs, so
- * every browser-style download in the app has to come through here instead.
- *
- * Payloads arrive as base64 chunks so a multi-hundred-megabyte backup never
- * has to exist as a single bridge string.
- */
+/** Streams exports in chunks because WebView cannot download blob URLs. */
 @CapacitorPlugin(name = "FileExport")
 public class FileExportPlugin extends Plugin {
     private static final String DEFAULT_MIME = "application/octet-stream";
@@ -40,7 +35,6 @@ public class FileExportPlugin extends Plugin {
         Uri uri;
         File file;
         String fileName;
-        String mimeType;
         long bytesWritten;
     }
 
@@ -124,13 +118,15 @@ public class FileExportPlugin extends Plugin {
                     getContext().getContentResolver().update(pending.uri, values, null, null);
                 }
 
+                Uri shareUri = pending.uri != null ? pending.uri : FileProvider.getUriForFile(
+                    getContext(), getContext().getPackageName() + ".fileprovider", pending.file);
                 JSObject result = new JSObject();
                 result.put("saved", true);
                 result.put("fileName", pending.fileName);
-                result.put("uri", pending.uri != null ? pending.uri.toString() : pending.file.toURI().toString());
+                result.put("uri", shareUri.toString());
                 result.put("location", locationOf(pending));
                 result.put("bytes", pending.bytesWritten);
-                result.put("shareable", pending.uri != null);
+                result.put("shareable", true);
                 call.resolve(result);
             } catch (Exception error) {
                 deletePendingFile(pending);
@@ -193,7 +189,6 @@ public class FileExportPlugin extends Plugin {
     private PendingFile openPendingFile(String fileName, String mimeType) throws Exception {
         PendingFile pending = new PendingFile();
         pending.fileName = fileName;
-        pending.mimeType = mimeType;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ContentValues values = new ContentValues();
@@ -218,14 +213,26 @@ public class FileExportPlugin extends Plugin {
 
         File directory = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
         if (directory == null) {
-            directory = getContext().getFilesDir();
+            directory = new File(getContext().getFilesDir(), "exports");
         }
         if (!directory.exists() && !directory.mkdirs()) {
             throw new IllegalStateException("Unable to create the app Downloads directory.");
         }
         File file = new File(directory, fileName);
+        int dot = fileName.lastIndexOf('.');
+        String stem = dot > 0 ? fileName.substring(0, dot) : fileName;
+        String extension = dot > 0 ? fileName.substring(dot) : "";
+        for (int suffix = 2; !file.createNewFile(); suffix++) {
+            file = new File(directory, stem + "-" + suffix + extension);
+        }
         pending.file = file;
-        pending.stream = new FileOutputStream(file);
+        pending.fileName = file.getName();
+        try {
+            pending.stream = new FileOutputStream(file);
+        } catch (Exception error) {
+            file.delete();
+            throw error;
+        }
         return pending;
     }
 
@@ -268,6 +275,6 @@ public class FileExportPlugin extends Plugin {
             base = base.substring(slash + 1);
         }
         base = base.replaceAll("[^A-Za-z0-9._-]", "_");
-        return base.isEmpty() ? "diveframe-export" : base;
+        return base.isEmpty() || base.equals(".") || base.equals("..") ? "diveframe-export" : base;
     }
 }
