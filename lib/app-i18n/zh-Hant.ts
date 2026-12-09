@@ -59,7 +59,7 @@ export const zhHant: Record<keyof typeof en, string> = {
   androidAppEyebrow: "Android 原生版",
   androidAppTitle: "Android 版 DiveFrame",
   androidAppIntro: "Android APK 版保留同樣私隱安全、離線優先的潛水日誌，並加入從舊款 Shearwater 潛水電腦透過藍牙直接下載紀錄，以及讀取相片內位置資料的功能。由於 Google 的私隱限制，這些位置資料在網頁版中可能無法使用。",
-  androidAppDownload: "下載 Android APK",
+  androidAppFdroid: "在 F-Droid 下載 DiveFrame",
   androidAppSource: "在 GitHub 查看原始碼",
   androidAppFeaturesTitle: "APK 新增功能",
   androidAppFeaturesBody: "網頁版和 APK 版使用相同的 DiveFrame 操作流程及資料格式。",

@@ -59,7 +59,7 @@ export const ja: Record<keyof typeof en, string> = {
   androidAppEyebrow: "Androidネイティブ版",
   androidAppTitle: "Android 版 DiveFrame",
   androidAppIntro: "Android版APKは、これまでと同様のプライベートでオフラインファーストなログブックを維持しつつ、従来のShearwater製ダイブコンピュータからのBluetooth直接ダウンロード機能を追加しました。また、Web版ではGoogleのプライバシー制限により利用できない場合がある、写真内の位置情報も読み取れます。",
-  androidAppDownload: "Android APK をダウンロード",
+  androidAppFdroid: "F-Droid で DiveFrame を入手",
   androidAppSource: "GitHub でソースを見る",
   androidAppFeaturesTitle: "APK で追加される機能",
   androidAppFeaturesBody: "Web版とAPK版は、同じDiveFrameの操作フローとローカルデータ形式を使用します。",

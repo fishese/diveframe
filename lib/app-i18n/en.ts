@@ -45,7 +45,7 @@ export const en = {
   androidAppEyebrow: "Native companion for Android",
   androidAppTitle: "DiveFrame for Android",
   androidAppIntro: "The Android APK keeps the same private, offline-first logbook while adding direct Bluetooth downloads from classic Shearwater computers and access to location data embedded in photos, which may be unavailable in the web version due to Google’s privacy restrictions.",
-  androidAppDownload: "Download the Android APK",
+  androidAppFdroid: "Get DiveFrame on F-Droid",
   androidAppSource: "View source on GitHub",
   androidAppFeaturesTitle: "What the APK adds",
   androidAppFeaturesBody: "The web and APK versions use the same DiveFrame workflows and local data model.",

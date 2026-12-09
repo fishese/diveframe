@@ -28,6 +28,9 @@ language.
 
 ## Installing DiveFrame
 
+For the native Android app, open **Android app** in the web toolbar and choose
+**Get DiveFrame on F-Droid**. The page also links to the Preview APK for testing.
+
 Open **Settings → Install DiveFrame**. On Android and supported desktop
 browsers, select **Install app** when offered. DiveFrame will open in its own
 app window and appear on the home screen or app launcher.

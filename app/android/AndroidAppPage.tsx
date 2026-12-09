@@ -37,9 +37,6 @@ export function AndroidAppPage() {
   }, []);
 
   const isFdroidApp = nativeAppInfo?.channel === "fdroid";
-  const androidReleaseUrl = isFdroidApp
-    ? FDROID_PACKAGE_URL
-    : PREVIEW_APK_URL;
 
   return (
     <main className="android-page">
@@ -56,15 +53,22 @@ export function AndroidAppPage() {
           <h1>{t("androidAppTitle")}</h1>
           <p>{t("androidAppIntro")}</p>
           <div className="about-actions">
-            {nativeAppInfo !== undefined ? (
+            <a
+              className="button button-primary"
+              href={FDROID_PACKAGE_URL}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <Download size={17} /> {t("androidAppFdroid")}
+            </a>
+            {nativeAppInfo !== undefined && !isFdroidApp ? (
               <a
-                className="button button-primary"
-                href={androidReleaseUrl}
+                className="button button-secondary"
+                href={PREVIEW_APK_URL}
                 rel="noopener noreferrer"
                 target="_blank"
               >
-                <Download size={17} />
-                {isFdroidApp ? t("openInFdroid") : t("androidAppDownload")}
+                <Download size={17} /> {t("downloadLatestPreview")}
               </a>
             ) : null}
             <a
