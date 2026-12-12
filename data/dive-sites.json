@@ -1151,8 +1151,8 @@
         "Abu Kizan"
       ],
       "coordinates": {
-        "latitude": 24.922,
-        "longitude": 35.861
+        "latitude": 24.9311667,
+        "longitude": 35.8703889
       },
       "place": {
         "countryCode": "EG",
@@ -1162,10 +1162,10 @@
       },
       "source": {
         "kind": "manual",
-        "reference": "regional-curation:red-sea:2026-07-28"
+        "reference": "https://redsea-diving.com/daedalus-reef/"
       },
       "status": "active",
-      "updatedAt": "2026-07-28T10:44:51.989Z"
+      "updatedAt": "2026-12-12T00:00:00.000Z"
     },
     {
       "id": "eg-dahab-blue-hole",
@@ -1277,6 +1277,50 @@
       "updatedAt": "2026-07-28T10:44:51.989Z"
     },
     {
+      "id": "eg-fury-shoals-abu-galawa-soraya",
+      "name": "Abu Galawa Soraya",
+      "aliases": [
+        "Small Abu Galawa"
+      ],
+      "coordinates": {
+        "latitude": 24.2527778,
+        "longitude": 35.5394444
+      },
+      "place": {
+        "countryCode": "EG",
+        "country": "Egypt",
+        "region": "Red Sea Governorate",
+        "locality": "Fury Shoals"
+      },
+      "source": {
+        "kind": "manual",
+        "reference": "https://cdws.travel/divesites"
+      },
+      "status": "active",
+      "updatedAt": "2026-12-12T00:00:00.000Z"
+    },
+    {
+      "id": "eg-fury-shoals-shaab-maksour",
+      "name": "Shaab Maksour",
+      "aliases": [],
+      "coordinates": {
+        "latitude": 24.2375,
+        "longitude": 35.6530556
+      },
+      "place": {
+        "countryCode": "EG",
+        "country": "Egypt",
+        "region": "Red Sea Governorate",
+        "locality": "Fury Shoals"
+      },
+      "source": {
+        "kind": "manual",
+        "reference": "https://cdws.travel/divesites"
+      },
+      "status": "active",
+      "updatedAt": "2026-12-12T00:00:00.000Z"
+    },
+    {
       "id": "eg-little-brother",
       "name": "Little Brother Island",
       "aliases": [],
@@ -1302,8 +1346,8 @@
       "name": "Marsa Mubarak",
       "aliases": [],
       "coordinates": {
-        "latitude": 25.513,
-        "longitude": 34.741
+        "latitude": 25.5125,
+        "longitude": 34.6519444
       },
       "place": {
         "countryCode": "EG",
@@ -1313,10 +1357,10 @@
       },
       "source": {
         "kind": "manual",
-        "reference": "regional-curation:red-sea:2026-07-28"
+        "reference": "https://cdws.travel/divesites"
       },
       "status": "active",
-      "updatedAt": "2026-07-28T10:44:51.989Z"
+      "updatedAt": "2026-12-12T00:00:00.000Z"
     },
     {
       "id": "eg-ras-mohammed-jackfish-alley",
@@ -1344,8 +1388,8 @@
       "name": "Ras Ghozlani",
       "aliases": [],
       "coordinates": {
-        "latitude": 27.786,
-        "longitude": 34.235
+        "latitude": 27.7919444,
+        "longitude": 34.2625
       },
       "place": {
         "countryCode": "EG",
@@ -1355,10 +1399,10 @@
       },
       "source": {
         "kind": "manual",
-        "reference": "regional-curation:red-sea:2026-07-28"
+        "reference": "https://cdws.travel/divesites/ras-mohamed"
       },
       "status": "active",
-      "updatedAt": "2026-07-28T10:44:51.989Z"
+      "updatedAt": "2026-12-12T00:00:00.000Z"
     },
     {
       "id": "eg-ras-mohammed-shark-yolanda",
@@ -1410,8 +1454,8 @@
       "name": "Rosalie Moller Wreck",
       "aliases": [],
       "coordinates": {
-        "latitude": 27.652,
-        "longitude": 33.742
+        "latitude": 27.6508333,
+        "longitude": 33.7713889
       },
       "place": {
         "countryCode": "EG",
@@ -1421,10 +1465,52 @@
       },
       "source": {
         "kind": "manual",
-        "reference": "regional-curation:red-sea:2026-07-28"
+        "reference": "https://www.touregypt.net/vdc/rosalie.htm"
       },
       "status": "active",
-      "updatedAt": "2026-07-28T10:44:51.989Z"
+      "updatedAt": "2026-12-12T00:00:00.000Z"
+    },
+    {
+      "id": "eg-safaga-panorama-reef",
+      "name": "Panorama Reef",
+      "aliases": [],
+      "coordinates": {
+        "latitude": 26.7486111,
+        "longitude": 34.0825
+      },
+      "place": {
+        "countryCode": "EG",
+        "country": "Egypt",
+        "region": "Red Sea Governorate",
+        "locality": "Safaga"
+      },
+      "source": {
+        "kind": "manual",
+        "reference": "https://cdws.travel/divesites"
+      },
+      "status": "active",
+      "updatedAt": "2026-12-12T00:00:00.000Z"
+    },
+    {
+      "id": "eg-safaga-salem-express",
+      "name": "Salem Express Wreck",
+      "aliases": [],
+      "coordinates": {
+        "latitude": 26.6394444,
+        "longitude": 34.0611111
+      },
+      "place": {
+        "countryCode": "EG",
+        "country": "Egypt",
+        "region": "Red Sea Governorate",
+        "locality": "Safaga"
+      },
+      "source": {
+        "kind": "manual",
+        "reference": "https://shamsdivingcenters.com/diving-sites/salem-express/"
+      },
+      "status": "active",
+      "updatedAt": "2026-12-12T00:00:00.000Z"
     },
     {
       "id": "eg-samadai-dolphin-house",
@@ -1477,8 +1563,8 @@
       "name": "Sha’ab Claudio",
       "aliases": [],
       "coordinates": {
-        "latitude": 24.23,
-        "longitude": 35.619
+        "latitude": 24.2194444,
+        "longitude": 35.6116667
       },
       "place": {
         "countryCode": "EG",
@@ -1488,10 +1574,31 @@
       },
       "source": {
         "kind": "manual",
-        "reference": "regional-curation:red-sea:2026-07-28"
+        "reference": "https://cdws.travel/divesites"
       },
       "status": "active",
-      "updatedAt": "2026-07-28T10:44:51.989Z"
+      "updatedAt": "2026-12-12T00:00:00.000Z"
+    },
+    {
+      "id": "eg-shaab-mahmoud-small-crack",
+      "name": "Small Crack",
+      "aliases": [],
+      "coordinates": {
+        "latitude": 27.7313889,
+        "longitude": 34.0980556
+      },
+      "place": {
+        "countryCode": "EG",
+        "country": "Egypt",
+        "region": "South Sinai",
+        "locality": "Shaab Mahmoud"
+      },
+      "source": {
+        "kind": "manual",
+        "reference": "https://cdws.travel/divesites"
+      },
+      "status": "active",
+      "updatedAt": "2026-12-12T00:00:00.000Z"
     },
     {
       "id": "eg-ss-thistlegorm",
@@ -5520,8 +5627,8 @@
         "Pianemo"
       ],
       "coordinates": {
-        "latitude": -0.68,
-        "longitude": 130.18
+        "latitude": -0.5638889,
+        "longitude": 130.27125
       },
       "place": {
         "countryCode": "ID",
@@ -5531,10 +5638,10 @@
       },
       "source": {
         "kind": "manual",
-        "reference": "regional-curation:expansion:2026-07-29"
+        "reference": "https://rajaampatgeopark.com/id/geopark-center/our-geosites/ra-09/"
       },
-      "status": "active",
-      "updatedAt": "2026-07-29T00:00:00.000Z"
+      "status": "review",
+      "updatedAt": "2026-12-12T00:00:00.000Z"
     },
     {
       "id": "id-raja-pulau-roibe",
@@ -5667,12 +5774,54 @@
       "updatedAt": "2026-08-10T15:42:00.000Z"
     },
     {
+      "id": "id-raja-three-sisters",
+      "name": "Three Sisters",
+      "aliases": [],
+      "coordinates": {
+        "latitude": -2.0028333,
+        "longitude": 130.6396
+      },
+      "place": {
+        "countryCode": "ID",
+        "country": "Indonesia",
+        "region": "Southwest Papua",
+        "locality": "Farondi, Misool"
+      },
+      "source": {
+        "kind": "manual",
+        "reference": "https://birdsheadseascape.com/download/media/Elysium-Heart-of-The-Coral-Triangle-Expedition-Report-V-Final.pdf"
+      },
+      "status": "active",
+      "updatedAt": "2026-12-12T00:00:00.000Z"
+    },
+    {
+      "id": "id-raja-two-trees",
+      "name": "Two Trees",
+      "aliases": [],
+      "coordinates": {
+        "latitude": -2.0280667,
+        "longitude": 130.73425
+      },
+      "place": {
+        "countryCode": "ID",
+        "country": "Indonesia",
+        "region": "Southwest Papua",
+        "locality": "Farondi, Misool"
+      },
+      "source": {
+        "kind": "manual",
+        "reference": "https://birdsheadseascape.com/download/media/Elysium-Heart-of-The-Coral-Triangle-Expedition-Report-V-Final.pdf"
+      },
+      "status": "active",
+      "updatedAt": "2026-12-12T00:00:00.000Z"
+    },
+    {
       "id": "id-raja-wayag",
       "name": "Wayag",
       "aliases": [],
       "coordinates": {
-        "latitude": -0.22,
-        "longitude": 130.03
+        "latitude": 0.16805,
+        "longitude": 130.016167
       },
       "place": {
         "countryCode": "ID",
@@ -5682,10 +5831,10 @@
       },
       "source": {
         "kind": "manual",
-        "reference": "regional-curation:expansion:2026-07-29"
+        "reference": "https://birdsheadseascape.com/download/media/Elysium-Heart-of-The-Coral-Triangle-Expedition-Report-V-Final.pdf"
       },
       "status": "active",
-      "updatedAt": "2026-07-29T00:00:00.000Z"
+      "updatedAt": "2026-12-12T00:00:00.000Z"
     },
     {
       "id": "id-raja-whale-rock",
@@ -5713,8 +5862,8 @@
       "name": "Yenbuba Jetty",
       "aliases": [],
       "coordinates": {
-        "latitude": -0.56,
-        "longitude": 130.67
+        "latitude": -0.5700167,
+        "longitude": 130.6583667
       },
       "place": {
         "countryCode": "ID",
@@ -5724,10 +5873,10 @@
       },
       "source": {
         "kind": "manual",
-        "reference": "regional-curation:expansion:2026-07-29"
+        "reference": "https://birdsheadseascape.com/download/indonesian%20publications/Daya-Dukung-Pariwisata-Berkelanjutan-Raja-Ampat.pdf"
       },
       "status": "active",
-      "updatedAt": "2026-07-29T00:00:00.000Z"
+      "updatedAt": "2026-12-12T00:00:00.000Z"
     },
     {
       "id": "id-raja-yillet-kecil",
