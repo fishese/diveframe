@@ -1,11 +1,11 @@
 {
   "version": "2026-08-23-compact-updates",
-  "updatedAt": "2026-12-03T14:13:01.677Z",
+  "updatedAt": "2026-12-12T14:31:58.520Z",
   "channels": {
     "preview": {
-      "versionName": "preview.101.c90b19c",
-      "versionCode": 100101,
-      "sourceSha": "c90b19cfe08391c1a5416551771f5ad324754053"
+      "versionName": "preview.102.78ff4de",
+      "versionCode": 100102,
+      "sourceSha": "78ff4def52ef3e68e1bf80f4de0a56a820b34d95"
     },
     "fdroid": {
       "versionName": "1.0.31",
