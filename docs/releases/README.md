@@ -1,5 +1,6 @@
 # Publication records
 
+- [2026-12-13: stable 1.0.33](2026-12-13-stable-1.0.33.md)
 - [2026-12-09: stable 1.0.32](2026-12-09-stable-1.0.32.md)
 - [2026-12-03: duration filter and Preview 101](2026-12-03-preview-101.md)
 - [2026-11-30: Preview 100](2026-11-30-preview-100.md)
