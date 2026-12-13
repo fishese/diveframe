@@ -21,11 +21,11 @@ jobs:
           fetch-depth: 0
           submodules: recursive
           # Build the pinned source before exposing the stable tag to F-Droid.
-          ref: b507e061e3b8e6d719e7ca9e327bd53804c34835
+          ref: eb964d4e43cd4912e76e976c8bbbdfb16c849ae7
 
       - name: Verify stable source
         shell: bash
-        run: test "$(git rev-parse HEAD)" = b507e061e3b8e6d719e7ca9e327bd53804c34835
+        run: test "$(git rev-parse HEAD)" = eb964d4e43cd4912e76e976c8bbbdfb16c849ae7
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -86,28 +86,28 @@ jobs:
       - name: Prepare reference asset
         shell: bash
         run: |
-          cp "${{ steps.sign_apk.outputs.signedReleaseFile }}" diveframe-1.0.32.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging diveframe-1.0.32.apk > "$RUNNER_TEMP/stable-badging.txt"
-          grep -F "package: name='cc.fishese.divelog' versionCode='33' versionName='1.0.32'" "$RUNNER_TEMP/stable-badging.txt"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify diveframe-1.0.32.apk
-          sha256sum diveframe-1.0.32.apk
+          cp "${{ steps.sign_apk.outputs.signedReleaseFile }}" diveframe-1.0.33.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging diveframe-1.0.33.apk > "$RUNNER_TEMP/stable-badging.txt"
+          grep -F "package: name='cc.fishese.divelog' versionCode='34' versionName='1.0.33'" "$RUNNER_TEMP/stable-badging.txt"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify diveframe-1.0.33.apk
+          sha256sum diveframe-1.0.33.apk
 
       - name: Upload signed reference artifact
         uses: actions/upload-artifact@v4
         with:
-          name: diveframe-1.0.32-reference
-          path: diveframe-1.0.32.apk
+          name: diveframe-1.0.33-reference
+          path: diveframe-1.0.33.apk
           if-no-files-found: error
 
       - name: Publish reference release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: fdroid-v1.0.32
-          name: DiveFrame v1.0.32 F-Droid reference
-          target_commitish: b507e061e3b8e6d719e7ca9e327bd53804c34835
+          tag_name: fdroid-v1.0.33
+          name: DiveFrame v1.0.33 F-Droid reference
+          target_commitish: eb964d4e43cd4912e76e976c8bbbdfb16c849ae7
           make_latest: false
-          files: diveframe-1.0.32.apk
+          files: diveframe-1.0.33.apk
           body: |
-            Developer-signed reference APK for DiveFrame 1.0.32.
+            Developer-signed reference APK for DiveFrame 1.0.33.
 
             F-Droid verifies its reproducible build against this APK.
