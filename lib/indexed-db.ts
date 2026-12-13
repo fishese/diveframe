@@ -2009,6 +2009,75 @@ export async function exportLocalBackupSnapshot(): Promise<LocalBackupSnapshot> 
   };
 }
 
+export async function exportLocalBackupKeySets(): Promise<
+  Record<keyof LocalBackupSnapshot, Set<string>>
+> {
+  const database = await openDatabase();
+  const transaction = database.transaction([...ALL_STORE_NAMES]);
+  const readKeys = async (
+    storeName: (typeof ALL_STORE_NAMES)[number],
+    keyField: "id" | "key" = "id",
+  ) => {
+    const store = transaction.objectStore(storeName);
+    if (typeof store.getAllKeys === "function") {
+      const keys = await request<IDBValidKey[]>(store.getAllKeys());
+      return new Set(keys.map(String));
+    }
+    const rows = await request<Array<Record<string, unknown>>>(store.getAll());
+    return new Set(rows.map((record) => String(record[keyField])));
+  };
+  const [
+    dives,
+    sourceRecords,
+    attachments,
+    siteContributions,
+    composerSettings,
+    composerPresets,
+    backgrounds,
+    brandingAssets,
+    appPreferences,
+    rawDiveRecords,
+    deviceCheckpoints,
+    trips,
+    supplementaryCatalog,
+    diveMemos,
+    diveMergeGroups,
+  ] = await Promise.all([
+    readKeys(DIVES_STORE),
+    readKeys(SOURCES_STORE, "key"),
+    readKeys(ATTACHMENTS_STORE),
+    readKeys(SITE_CONTRIBUTIONS_STORE),
+    readKeys(COMPOSER_SETTINGS_STORE),
+    readKeys(COMPOSER_PRESETS_STORE),
+    readKeys(BACKGROUNDS_STORE),
+    readKeys(BRANDING_ASSETS_STORE),
+    readKeys(APP_PREFERENCES_STORE),
+    readKeys(RAW_DIVE_RECORDS_STORE),
+    readKeys(DEVICE_CHECKPOINTS_STORE),
+    readKeys(TRIPS_STORE),
+    readKeys(SUPPLEMENTARY_CATALOG_STORE),
+    readKeys(DIVE_MEMOS_STORE),
+    readKeys(MERGE_GROUPS_STORE),
+  ]);
+  return {
+    dives,
+    sourceRecords,
+    attachments,
+    siteContributions,
+    composerSettings,
+    composerPresets,
+    backgrounds,
+    brandingAssets,
+    appPreferences,
+    rawDiveRecords,
+    deviceCheckpoints,
+    trips,
+    supplementaryCatalog,
+    diveMemos,
+    diveMergeGroups,
+  };
+}
+
 export class BackupMergeGroupConflictError extends Error {
   constructor() {
     super("The backup and local logbook contain overlapping dive merge groups.");
@@ -2266,52 +2335,91 @@ export async function optimizeLocalStoredPhotos(
 ) {
   const revisionAtStart = readLocalDataRevision();
   const database = await openDatabase();
-  const readTransaction = database.transaction([
-    ATTACHMENTS_STORE,
-    BACKGROUNDS_STORE,
-  ]);
-  const [attachments, backgrounds] = await Promise.all([
-    request<LocalAttachment[]>(
-      readTransaction.objectStore(ATTACHMENTS_STORE).getAll(),
-    ),
-    request<LocalBackground[]>(
-      readTransaction.objectStore(BACKGROUNDS_STORE).getAll(),
-    ),
+  const readStoreRecords = async <T extends { id: string }>(
+    storeName: typeof ATTACHMENTS_STORE | typeof BACKGROUNDS_STORE,
+  ): Promise<{ keys: IDBValidKey[] | null; fallback: T[] }> => {
+    const tx = database.transaction([storeName]);
+    const store = tx.objectStore(storeName);
+    if (
+      typeof store.getAllKeys === "function" &&
+      typeof store.get === "function"
+    ) {
+      return {
+        keys: await request<IDBValidKey[]>(store.getAllKeys()),
+        fallback: [],
+      };
+    }
+    return {
+      keys: null,
+      fallback: await request<T[]>(store.getAll()),
+    };
+  };
+  const readSingleRecord = async <T>(
+    storeName: typeof ATTACHMENTS_STORE | typeof BACKGROUNDS_STORE,
+    key: IDBValidKey,
+  ) => {
+    const tx = database.transaction([storeName]);
+    return request<T | undefined>(tx.objectStore(storeName).get(key));
+  };
+
+  const [attachmentIndex, backgroundIndex] = await Promise.all([
+    readStoreRecords<LocalAttachment>(ATTACHMENTS_STORE),
+    readStoreRecords<LocalBackground>(BACKGROUNDS_STORE),
   ]);
   const updatedAttachments: LocalAttachment[] = [];
   const updatedBackgrounds: LocalBackground[] = [];
+  let examined = 0;
   let beforeBytes = 0;
   let afterBytes = 0;
-  for (const attachment of attachments) {
-    beforeBytes += attachment.size;
-    const blob = await optimizedJpeg(
-      attachment.blob,
-      attachment.contentType,
-      quality,
-      maxDimension,
-    );
-    const updated =
-      blob && blob.size < attachment.size
-        ? withOptimizedJpeg(attachment, blob)
-        : attachment;
-    afterBytes += updated.size;
-    if (updated !== attachment) updatedAttachments.push(updated);
-  }
-  for (const background of backgrounds) {
-    beforeBytes += background.size;
-    const blob = await optimizedJpeg(
-      background.blob,
-      background.contentType,
-      quality,
-      maxDimension,
-    );
-    const updated =
-      blob && blob.size < background.size
-        ? withOptimizedJpeg(background, blob)
-        : background;
-    afterBytes += updated.size;
-    if (updated !== background) updatedBackgrounds.push(updated);
-  }
+
+  const processStore = async <
+    T extends { id: string; fileName: string; contentType: string; size: number; blob: Blob },
+  >(
+    storeName: typeof ATTACHMENTS_STORE | typeof BACKGROUNDS_STORE,
+    index: { keys: IDBValidKey[] | null; fallback: T[] },
+    updatedList: T[],
+  ) => {
+    if (index.keys) {
+      for (const key of index.keys) {
+        const record = await readSingleRecord<T>(storeName, key);
+        if (!record) continue;
+        examined += 1;
+        beforeBytes += record.size;
+        const blob = await optimizedJpeg(
+          record.blob,
+          record.contentType,
+          quality,
+          maxDimension,
+        );
+        const updated =
+          blob && blob.size < record.size
+            ? withOptimizedJpeg(record, blob)
+            : record;
+        afterBytes += updated.size;
+        if (updated !== record) updatedList.push(updated);
+      }
+      return;
+    }
+    for (const record of index.fallback) {
+      examined += 1;
+      beforeBytes += record.size;
+      const blob = await optimizedJpeg(
+        record.blob,
+        record.contentType,
+        quality,
+        maxDimension,
+      );
+      const updated =
+        blob && blob.size < record.size
+          ? withOptimizedJpeg(record, blob)
+          : record;
+      afterBytes += updated.size;
+      if (updated !== record) updatedList.push(updated);
+    }
+  };
+
+  await processStore(ATTACHMENTS_STORE, attachmentIndex, updatedAttachments);
+  await processStore(BACKGROUNDS_STORE, backgroundIndex, updatedBackgrounds);
   if (updatedAttachments.length || updatedBackgrounds.length) {
     // Another tab may have mutated media while canvases were decoding.
     assertLocalDataRevision(revisionAtStart);
@@ -2329,7 +2437,7 @@ export async function optimizeLocalStoredPhotos(
     notifyLocalDataChanged("optimize-photos");
   }
   return {
-    examined: attachments.length + backgrounds.length,
+    examined,
     optimized: updatedAttachments.length + updatedBackgrounds.length,
     beforeBytes,
     afterBytes,
@@ -2773,8 +2881,14 @@ async function optimizedJpeg(
   }
 }
 
-function openDatabase() {
-  return new Promise<IDBDatabase>((resolve, reject) => {
+const cachedDatabases = new WeakMap<IDBFactory, Promise<IDBDatabase>>();
+
+function openDatabase(): Promise<IDBDatabase> {
+  const factory = indexedDB;
+  const cached = cachedDatabases.get(factory);
+  if (cached) return cached;
+
+  const pending = new Promise<IDBDatabase>((resolve, reject) => {
     const operation = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
     operation.onupgradeneeded = (event) => {
       const database = operation.result;
@@ -2806,12 +2920,36 @@ function openDatabase() {
         createV12ObjectStores(database);
       }
     };
-    operation.onsuccess = () => resolve(operation.result);
-    operation.onerror = () =>
+    operation.onsuccess = () => {
+      const database = operation.result;
+      database.onversionchange = () => {
+        if (typeof database.close === "function") database.close();
+        if (cachedDatabases.get(factory) === pending) {
+          cachedDatabases.delete(factory);
+        }
+      };
+      database.onclose = () => {
+        if (cachedDatabases.get(factory) === pending) {
+          cachedDatabases.delete(factory);
+        }
+      };
+      resolve(database);
+    };
+    operation.onerror = () => {
+      if (cachedDatabases.get(factory) === pending) {
+        cachedDatabases.delete(factory);
+      }
       reject(operation.error ?? new Error("Local storage could not be opened."));
-    operation.onblocked = () =>
+    };
+    operation.onblocked = () => {
+      if (cachedDatabases.get(factory) === pending) {
+        cachedDatabases.delete(factory);
+      }
       reject(new Error("Close other DiveFrame tabs and try again."));
+    };
   });
+  cachedDatabases.set(factory, pending);
+  return pending;
 }
 
 function createV8ObjectStores(database: IDBDatabase) {

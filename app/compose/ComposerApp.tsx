@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft, BookmarkPlus, ChevronDown, Crop, Download, ImagePlus, LoaderCircle, RotateCcw, Trash2 } from "lucide-react";
 import { AppTopbar } from "../components/AppTopbar";
+import { useConfirmDialog } from "../components/ConfirmDialog";
 import {
   useCallback,
   useEffect,
@@ -20,7 +21,7 @@ import {
   type DisplayField,
 } from "@/lib/composer-settings";
 import { chartAvailability } from "@/lib/chart-renderer";
-import { ensureOverlayFont, getOverlayFont, OVERLAY_FONTS } from "@/lib/composer-fonts";
+import { ensureOverlayFont, ensureOverlayFontStylesheet, getOverlayFont, OVERLAY_FONTS } from "@/lib/composer-fonts";
 import {
   applyComposerPreset,
   reusableComposerSettings,
@@ -55,6 +56,8 @@ import {
 } from "@/lib/templates";
 import { useAppI18n } from "../AppI18nProvider";
 import { useAppBackParent } from "../AppBackProvider";
+import { useAppRouteHref } from "../AppRouteProvider";
+import { useObjectUrl } from "../useObjectUrl";
 
 type PhotoChoice = {
   id: string;
@@ -93,6 +96,7 @@ const templateTranslationKeys = {
 
 export function ComposerApp() {
   const { t } = useAppI18n();
+  const appRouteHref = useAppRouteHref();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cropDrag = useRef<{
     pointerId: number;
@@ -121,6 +125,7 @@ export function ComposerApp() {
   const bitmapSourceRef = useRef<LoadedCanvasSource | null>(null);
   const logoSourceRef = useRef<LoadedCanvasSource | null>(null);
   const translateRef = useRef(t);
+  const { confirm, confirmDialog } = useConfirmDialog(t);
   const [status, setStatus] = useState(t("loadingComposer"));
   const [exporting, setExporting] = useState(false);
   const [cropMode, setCropMode] = useState(false);
@@ -144,6 +149,10 @@ export function ComposerApp() {
     },
     [],
   );
+
+  useEffect(() => {
+    void ensureOverlayFontStylesheet();
+  }, []);
 
   useEffect(() => {
     translateRef.current = t;
@@ -289,9 +298,15 @@ export function ComposerApp() {
 
   useEffect(() => {
     if (!canvasRef.current || !bitmap || !normalized || !settings) return;
+    const originalRatio = bitmap.width / bitmap.height;
     const previewRatio = settings.ratio === "original"
-      ? bitmap.width / bitmap.height
-      : (() => { const [w, h] = settings.ratio.split(":").map(Number); return w / h; })();
+      ? originalRatio
+      : (() => {
+          const [w, h] = settings.ratio.split(":").map(Number);
+          return Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
+            ? w / h
+            : originalRatio;
+        })();
     const height = 900;
     let cancelled = false;
     void ensureOverlayFont(settings.fontFamily).catch(() => undefined).then(() => {
@@ -385,7 +400,13 @@ export function ComposerApp() {
 
   async function removeSelectedPreset() {
     const preset = presets.find((item) => item.id === selectedPresetId);
-    if (!preset || !window.confirm(t("deleteComposerPresetConfirm", { name: preset.name }))) {
+    if (
+      !preset ||
+      !(await confirm({
+        message: t("deleteComposerPresetConfirm", { name: preset.name }),
+        tone: "danger",
+      }))
+    ) {
       return;
     }
     try {
@@ -602,7 +623,7 @@ export function ComposerApp() {
                 onWheel={zoomCrop}
               />
             ) : (
-              <div className="composer-empty-photo"><ImagePlus size={34} /><p>{status}</p><Link href={`/?dive=${encodeURIComponent(dive.id)}`}>{t("addDivePhoto")}</Link></div>
+              <div className="composer-empty-photo"><ImagePlus size={34} /><p>{status}</p><Link href={appRouteHref(`/?dive=${encodeURIComponent(dive.id)}`)}>{t("addDivePhoto")}</Link></div>
             )}
           </div>
           <p className="composer-status" role="status">{status}</p>
@@ -645,7 +666,7 @@ export function ComposerApp() {
             <p className="control-hint">
               {selectedPhoto ? t("photoChoiceHint") : t("transparentPhotoSelected")}
               {" \u00b7 "}
-              <Link href="/settings">{t("manageBackgrounds")}</Link>
+              <Link href={appRouteHref("/settings")}>{t("manageBackgrounds")}</Link>
               {selectedPhoto?.source === "bundled" ? (
                 <>
                   {" · "}
@@ -947,12 +968,12 @@ export function ComposerApp() {
             ) : null}
             <p className="control-hint">
               {logo ? null : `${t("noLogoSaved")} `}
-              <Link href="/settings">{logo ? t("changeLogoInSettings") : t("setLogoInSettings")}</Link>
+              <Link href={appRouteHref("/settings")}>{logo ? t("changeLogoInSettings") : t("setLogoInSettings")}</Link>
             </p>
           </ControlSection>
 
           <ControlSection title={t("canvasAndExport")}>
-            <Control label={t("canvasRatio")}><select value={settings.ratio} onChange={(event) => update("ratio", event.target.value as ComposerSettings["ratio"])}>{["original", "1:1", "4:5", "9:16", "16:9"].map((ratio) => <option key={ratio}>{ratio === "original" ? t("optionalOriginal") : ratio}</option>)}</select></Control>
+            <Control label={t("canvasRatio")}><select value={settings.ratio} onChange={(event) => update("ratio", event.target.value as ComposerSettings["ratio"])}>{["original", "1:1", "4:5", "9:16", "16:9"].map((ratio) => <option key={ratio} value={ratio}>{ratio === "original" ? t("optionalOriginal") : ratio}</option>)}</select></Control>
             <Control label={t("resolution")}><select value={settings.outputSize} onChange={(event) => update("outputSize", event.target.value as ComposerSettings["outputSize"])}><option value="social">{t("socialMedia")}</option><option value="high">{t("highResolution")}</option><option value="source">{t("sourcePhoto")}</option></select></Control>
             <Control label={t("format")}><select value={settings.format} onChange={(event) => update("format", event.target.value as ComposerSettings["format"])}><option value="png">PNG</option><option value="jpeg">JPEG</option></select></Control>
             {settings.format === "jpeg" && <Range label={t("jpegQuality")} value={settings.jpegQuality} min={0.5} max={1} step={0.01} onChange={(value) => update("jpegQuality", value)} />}
@@ -1017,6 +1038,7 @@ export function ComposerApp() {
           </ControlSection>
         </aside>
       </div>
+      {confirmDialog}
     </main>
   );
 }
@@ -1032,17 +1054,7 @@ function PhotoChoiceTile({
   onSelect: () => void;
   t: AppTranslate;
 }) {
-  const objectUrl = useMemo(
-    () =>
-      photo.source === "transparent" ? null : URL.createObjectURL(photo.blob),
-    [photo.blob, photo.source],
-  );
-  useEffect(
-    () => () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    },
-    [objectUrl],
-  );
+  const objectUrl = useObjectUrl(photo.source === "transparent" ? null : photo.blob);
   const label =
     photo.source === "transparent"
       ? t("transparentBackground")

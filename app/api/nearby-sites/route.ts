@@ -53,11 +53,11 @@ export async function OPTIONS(request: Request) {
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
-  const latitude = Number(params.get("lat"));
-  const longitude = Number(params.get("lng"));
+  const latitude = nullableCoordinate(params.get("lat"));
+  const longitude = nullableCoordinate(params.get("lng"));
   if (
-    !Number.isFinite(latitude) ||
-    !Number.isFinite(longitude) ||
+    latitude === null ||
+    longitude === null ||
     Math.abs(latitude) > 90 ||
     Math.abs(longitude) > 180
   ) {
@@ -160,9 +160,9 @@ export async function GET(request: Request) {
     }
   }
   if (!response) {
-    const sites = await searchDivePlaces(latitude, longitude, radiusKm);
-    const body = { source: "openstreetmap", sites };
-    writeOsmCache(cacheKey, body);
+    const fallback = await searchDivePlaces(latitude, longitude, radiusKm);
+    const body = { source: "openstreetmap", sites: fallback.sites };
+    if (fallback.ok) writeOsmCache(cacheKey, body);
     return jsonWithCors(request, body);
   }
 
@@ -176,9 +176,9 @@ export async function GET(request: Request) {
       status: response.status,
       reason: "invalid-json",
     });
-    const sites = await searchDivePlaces(latitude, longitude, radiusKm);
-    const body = { source: "openstreetmap", sites };
-    writeOsmCache(cacheKey, body);
+    const fallback = await searchDivePlaces(latitude, longitude, radiusKm);
+    const body = { source: "openstreetmap", sites: fallback.sites };
+    if (fallback.ok) writeOsmCache(cacheKey, body);
     return jsonWithCors(request, body);
   }
   const seen = new Set<string>();
@@ -214,7 +214,7 @@ async function searchDivePlaces(
   latitude: number,
   longitude: number,
   radiusKm: number,
-) {
+): Promise<{ ok: boolean; sites: NearbySitePayload[] }> {
   const delta = 0.35;
   const url = new URL("https://nominatim.openstreetmap.org/search");
   url.searchParams.set("q", "scuba diving");
@@ -247,10 +247,10 @@ async function searchDivePlaces(
         status: response.status,
         reason: "http",
       });
-      return [];
+      return { ok: false, sites: [] };
     }
     const places = (await response.json()) as NominatimPlace[];
-    return places
+    const sites = places
       .flatMap((place) => {
         const lat = Number(place.lat);
         const lng = Number(place.lon);
@@ -271,6 +271,7 @@ async function searchDivePlaces(
         ];
       })
       .sort((a, b) => a.distanceKm - b.distanceKm);
+    return { ok: true, sites };
   } catch {
     logOsmUpstreamError({
       provider: "nominatim",
@@ -278,8 +279,14 @@ async function searchDivePlaces(
       status: null,
       reason: "network",
     });
-    return [];
+    return { ok: false, sites: [] };
   }
+}
+
+function nullableCoordinate(value: string | null) {
+  if (value === null || value.trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
 }
 
 function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number) {

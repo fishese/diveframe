@@ -64,7 +64,7 @@ final class DiveComputerGattClient {
     private String deviceName = "";
     private volatile int timeoutMs = DEFAULT_TIMEOUT_MS;
     private volatile boolean ready;
-    private CountDownLatch writeLatch;
+    private volatile CountDownLatch writeLatch;
     private CountDownLatch cccdLatch;
 
     private final BluetoothGattCallback gattCallback = new BluetoothGattCallback() {
@@ -192,7 +192,9 @@ final class DiveComputerGattClient {
             if (latch != null) {
                 latch.countDown();
             }
-            Log.i(TAG, "onCharacteristicWrite status=" + status);
+            if (BuildConfig.DEBUG) {
+                Log.i(TAG, "onCharacteristicWrite status=" + status);
+            }
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 fail("write_status_" + status, "BLE characteristic write failed.");
             }
@@ -210,6 +212,21 @@ final class DiveComputerGattClient {
 
     String deviceName() {
         return deviceName;
+    }
+
+    @SuppressLint("MissingPermission")
+    boolean requestConnectionPriority(int connectionPriority) {
+        synchronized (this) {
+            BluetoothGatt activeGatt = gatt;
+            if (closed.get() || activeGatt == null) {
+                return false;
+            }
+            boolean ok = activeGatt.requestConnectionPriority(connectionPriority);
+            if (BuildConfig.DEBUG) {
+                Log.i(TAG, "requestConnectionPriority(" + connectionPriority + ")=" + ok);
+            }
+            return ok;
+        }
     }
 
     void setTimeoutMs(int timeoutMs) {
@@ -236,29 +253,37 @@ final class DiveComputerGattClient {
         if (data == null || data.length == 0) {
             return 0;
         }
-        writeLatch = new CountDownLatch(1);
+        CountDownLatch latch = new CountDownLatch(1);
+        writeLatch = latch;
         int writeType = preferredWriteType();
         boolean queued;
         synchronized (this) {
+            BluetoothGatt activeGatt = gatt;
+            BluetoothGattCharacteristic characteristic = rxTx;
+            if (closed.get() || activeGatt == null || characteristic == null) {
+                throw new IllegalStateException("GATT transport is closed.");
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 queued =
-                    gatt.writeCharacteristic(rxTx, data, writeType)
+                    activeGatt.writeCharacteristic(characteristic, data, writeType)
                         == BluetoothGatt.GATT_SUCCESS;
             } else {
                 @SuppressWarnings("deprecation")
-                boolean legacy = writeLegacy(data, writeType);
+                boolean legacy = writeLegacy(activeGatt, characteristic, data, writeType);
                 queued = legacy;
             }
         }
-        Log.i(
-            TAG,
-            "write " + data.length + "B type=" + writeType + " queued=" + queued
-        );
+        if (BuildConfig.DEBUG) {
+            Log.i(
+                TAG,
+                "write " + data.length + "B type=" + writeType + " queued=" + queued
+            );
+        }
         if (!queued) {
             throw new IllegalStateException("Unable to queue BLE write.");
         }
         // WRITE_TYPE_NO_RESPONSE may not always callback; don't hard-fail on timeout.
-        writeLatch.await(Math.max(timeoutMs, 1), TimeUnit.MILLISECONDS);
+        latch.await(Math.max(timeoutMs, 1), TimeUnit.MILLISECONDS);
         return data.length;
     }
 
@@ -289,12 +314,19 @@ final class DiveComputerGattClient {
         if (destination == null || destination.length == 0) {
             return 0;
         }
+        long deadlineNs =
+            System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(timeoutMs, 1));
         synchronized (rxLock) {
             while (rxQueue.isEmpty() && !closed.get()) {
-                rxLock.wait(Math.max(timeoutMs, 1));
-                if (rxQueue.isEmpty()) {
+                long remainingNs = deadlineNs - System.nanoTime();
+                if (remainingNs <= 0L) {
                     throw new IllegalStateException("BLE read timed out.");
                 }
+                long waitMs = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNs));
+                rxLock.wait(waitMs);
+            }
+            if (closed.get() && rxQueue.isEmpty()) {
+                throw new IllegalStateException("BLE transport closed during read.");
             }
             byte[] packet = rxQueue.poll();
             if (packet == null) {
@@ -321,22 +353,38 @@ final class DiveComputerGattClient {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        cleanupTransport();
+    }
+
+    @SuppressLint("MissingPermission")
+    private void cleanupTransport() {
         ready = false;
+        CountDownLatch pendingWrite = writeLatch;
+        if (pendingWrite != null) {
+            pendingWrite.countDown();
+        }
+        CountDownLatch pendingCccd = cccdLatch;
+        if (pendingCccd != null) {
+            pendingCccd.countDown();
+        }
+        synchronized (rxLock) {
+            rxQueue.clear();
+            rxLock.notifyAll();
+        }
         mainHandler.post(() -> {
+            BluetoothGatt activeGatt;
+            synchronized (DiveComputerGattClient.this) {
+                activeGatt = gatt;
+                gatt = null;
+                rxTx = null;
+            }
             try {
-                if (gatt != null) {
-                    gatt.disconnect();
-                    gatt.close();
+                if (activeGatt != null) {
+                    activeGatt.disconnect();
+                    activeGatt.close();
                 }
             } catch (SecurityException ignored) {
                 // Permission may have been revoked.
-            } finally {
-                gatt = null;
-                rxTx = null;
-                synchronized (rxLock) {
-                    rxQueue.clear();
-                    rxLock.notifyAll();
-                }
             }
         });
     }
@@ -411,10 +459,15 @@ final class DiveComputerGattClient {
 
     @SuppressWarnings("deprecation")
     @SuppressLint("MissingPermission")
-    private boolean writeLegacy(byte[] data, int writeType) {
-        rxTx.setWriteType(writeType);
-        rxTx.setValue(data);
-        return gatt.writeCharacteristic(rxTx);
+    private boolean writeLegacy(
+        BluetoothGatt activeGatt,
+        BluetoothGattCharacteristic characteristic,
+        byte[] data,
+        int writeType
+    ) {
+        characteristic.setWriteType(writeType);
+        characteristic.setValue(data);
+        return activeGatt.writeCharacteristic(characteristic);
     }
 
     @SuppressWarnings("deprecation")
@@ -428,7 +481,9 @@ final class DiveComputerGattClient {
         if (value == null || value.length == 0 || closed.get()) {
             return;
         }
-        Log.i(TAG, "notify " + value.length + "B");
+        if (BuildConfig.DEBUG) {
+            Log.i(TAG, "notify " + value.length + "B");
+        }
         synchronized (rxLock) {
             if (rxQueue.size() >= MAX_RX_QUEUE) {
                 rxQueue.poll();
@@ -459,7 +514,7 @@ final class DiveComputerGattClient {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        ready = false;
+        cleanupTransport();
         callback.onClosed(reason);
     }
 }

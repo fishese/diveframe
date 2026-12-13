@@ -2,6 +2,7 @@ package cc.fishese.divelog;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothManager;
 import android.content.Context;
 import android.os.Handler;
@@ -112,7 +113,8 @@ final class DiveComputerSession {
         cancelRequested.set(false);
         notifyPhase();
 
-        scanner = new DiveComputerBleScanner(appContext, new DiveComputerBleScanner.Callback() {
+        final DiveComputerBleScanner[] scannerHolder = new DiveComputerBleScanner[1];
+        final DiveComputerBleScanner createdScanner = new DiveComputerBleScanner(appContext, new DiveComputerBleScanner.Callback() {
             @Override
             public void onDeviceFound(String address, String name, int rssi) {
                 if (cancelRequested.get() || phase.get() != Phase.SCANNING) {
@@ -126,15 +128,21 @@ final class DiveComputerSession {
 
             @Override
             public void onScanFailed(int errorCode) {
-                finishScan("scan_failed_" + errorCode);
+                finishScan(scannerInstanceRef(), "scan_failed_" + errorCode);
             }
 
             @Override
             public void onScanFinished(String reason) {
-                finishScan(reason);
+                finishScan(scannerInstanceRef(), reason);
+            }
+
+            private DiveComputerBleScanner scannerInstanceRef() {
+                return scannerHolder[0];
             }
         });
-        scanner.start(timeoutMs);
+        scannerHolder[0] = createdScanner;
+        scanner = createdScanner;
+        createdScanner.start(timeoutMs);
     }
 
     synchronized void stopScan() {
@@ -231,6 +239,14 @@ final class DiveComputerSession {
      * write the web logbook.
      */
     DiveComputerNative.DownloadResult downloadDives(int limit, byte[] fingerprint) {
+        return downloadDives(limit, fingerprint, false);
+    }
+
+    DiveComputerNative.DownloadResult downloadDives(
+        int limit,
+        byte[] fingerprint,
+        boolean omitResultDives
+    ) {
         DiveComputerGattClient transport;
         String productName;
         synchronized (this) {
@@ -285,6 +301,7 @@ final class DiveComputerSession {
         });
 
         try {
+            transport.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
             DiveComputerNative.installTransport(transport);
             // limit <= 0 means unlimited (full computer history); otherwise honor
             // the requested count with no artificial upper clamp.
@@ -292,9 +309,11 @@ final class DiveComputerSession {
             return DiveComputerNative.nativeDownload(
                 productName,
                 effectiveLimit,
-                fingerprint
+                fingerprint,
+                omitResultDives
             );
         } finally {
+            transport.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED);
             DiveComputerNative.setDownloadListener(null);
             DiveComputerNative.clearTransport();
             synchronized (this) {
@@ -341,9 +360,12 @@ final class DiveComputerSession {
         return true;
     }
 
-    private void finishScan(String reason) {
+    private void finishScan(DiveComputerBleScanner source, String reason) {
         mainHandler.post(() -> {
             synchronized (DiveComputerSession.this) {
+                if (source != null && scanner != source) {
+                    return;
+                }
                 scanner = null;
                 if (phase.get() == Phase.SCANNING) {
                     phase.set(Phase.IDLE);

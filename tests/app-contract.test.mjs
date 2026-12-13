@@ -75,11 +75,11 @@ test("ships the DiveFrame import, map, photo, and composer workflow", async () =
   assert.match(importGuide, /importGuideSubsurfaceName/);
   assert.match(importGuide, /importGuideCombineBullet/);
   assert.match(importGuide, /importGuideSubsurfaceLabel/);
-  assert.match(importGuide, /href="\/settings#backup-transfer"/);
+  assert.match(importGuide, /appRouteHref\("\/settings#backup-transfer"\)/);
   assert.match(importGuide, /import Link from "next\/link"/);
   assert.match(importGuide, /importGuideBackupPrompt/);
   assert.match(importGuide, /importGuideMemosPrompt/);
-  assert.match(importGuide, /href="\/memos"/);
+  assert.match(importGuide, /appRouteHref\("\/memos"\)/);
   assert.match(settings, /id="backup-transfer"/);
   assert.match(settings, /window\.location\.hash !== "#backup-transfer"/);
   assert.match(settings, /eraseDivePhotosAction/);
@@ -201,7 +201,7 @@ test("ships the DiveFrame import, map, photo, and composer workflow", async () =
   assert.match(app, /show-mobile-detail/);
   assert.match(app, /formatLogbookDiveDate\(dive\.diveDate, language, t\("dateUnknown"\)\)/);
   assert.match(app, /getElementById\("dive-gallery"\)/);
-  assert.match(app, /href=\{`\/compose\?dive=\$\{encodeURIComponent\(composeDiveId\)\}`\}/);
+  assert.match(app, /href=\{appRouteHref\(`\/compose\?dive=\$\{encodeURIComponent\(composeDiveId\)\}`\)\}/);
   assert.doesNotMatch(app, /href="#dive-gallery"/);
   assert.match(app, /\/compose\?dive=/);
   assert.match(app, /openstreetmap\.org/);
@@ -592,7 +592,7 @@ test("ships the DiveFrame import, map, photo, and composer workflow", async () =
   assert.match(app, /file\.arrayBuffer\(\)/);
   assert.match(app, /accept="\.jpg,\.jpeg,\.heic,\.heif,image\/jpeg,image\/heic,image\/heif"/);
   assert.match(app, /photo-location-help-backdrop/);
-  assert.match(app, /href="\/android"/);
+  assert.match(app, /appRouteHref\("\/android"\)/);
   assert.match(app, /photoLocationHelpSocial/);
   assert.match(app, /addLocationPhotoToDive/);
   assert.match(app, /photoLocationPermissionDenied/);
@@ -724,10 +724,8 @@ test("ships the DiveFrame import, map, photo, and composer workflow", async () =
   );
   assert.match(bleImportPanel, /async function requestClose/);
   assert.match(bleImportPanel, /async function stopDownload/);
-  assert.match(
-    bleImportPanel,
-    /window\.confirm\(t\("bleImportCancelConfirm"\)\)/,
-  );
+  assert.match(bleImportPanel, /bleImportCancelConfirm/);
+  assert.doesNotMatch(bleImportPanel, /window\.confirm/);
   assert.match(storage, /export async function applyLocalDiveMemoPlan/);
   assert.match(storage, /\[DIVES_STORE, SITE_CONTRIBUTIONS_STORE\]/);
   assert.match(
@@ -855,7 +853,7 @@ test("ships the DiveFrame import, map, photo, and composer workflow", async () =
   assert.match(app, /const files = Array\.from\(event\.target\.files/);
   assert.match(manifest, /diveframe-maskable-512\.png/);
   assert.match(manifest, /"display": "standalone"/);
-  assert.match(serviceWorker, /diveframe-shell-v18/);
+  assert.match(serviceWorker, /diveframe-shell-v19/);
   assert.match(serviceWorker, /"\/memo"/);
   assert.match(serviceWorker, /"\/catalog"/);
   assert.match(serviceWorker, /"\/catalog\/device-additions"/);
@@ -914,9 +912,12 @@ test("ships the DiveFrame import, map, photo, and composer workflow", async () =
   assert.match(globalStyles, /select option/);
   assert.doesNotMatch(globalStyles, /fonts\.googleapis\.com/);
   assert.doesNotMatch(globalStyles, /fonts\.gstatic\.com/);
-  assert.match(globalStyles, /overlay-fonts\.css/);
+  assert.doesNotMatch(globalStyles, /overlay-fonts\.css/);
 
-  const overlayFontsCss = await readFile("app/overlay-fonts.css", "utf8");
+  const overlayFontsCss = await readFile("public/overlay-fonts.css", "utf8");
+  const composerFonts = await readFile("lib/composer-fonts.ts", "utf8");
+  assert.match(composerFonts, /\/overlay-fonts\.css/);
+  assert.match(serviceWorker, /"\/overlay-fonts\.css"/);
   for (const family of [
     "Noto Sans TC",
     "Inter",

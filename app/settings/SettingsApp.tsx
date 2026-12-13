@@ -19,7 +19,9 @@ import {
   Upload,
 } from "lucide-react";
 import { AppTopbar } from "../components/AppTopbar";
+import { useConfirmDialog } from "../components/ConfirmDialog";
 import { useAppRouteHref } from "../AppRouteProvider";
+import { useObjectUrl } from "../useObjectUrl";
 import {
   type ChangeEvent,
   useEffect,
@@ -116,6 +118,7 @@ const BUILT_IN_CATALOG = bundledCatalog as DiveSiteCatalog;
 export function SettingsApp() {
   const appRouteHref = useAppRouteHref();
   const { language, setLanguage, t } = useAppI18n();
+  const { confirm, confirmDialog } = useConfirmDialog(t);
   useAppBackParent("/");
   const { colorTheme, setColorTheme } = useColorTheme();
   const [contributions, setContributions] = useState<LocalSiteContribution[]>([]);
@@ -612,9 +615,10 @@ export function SettingsApp() {
     if (!backupPreview) return;
     if (
       (mode === "replace" || mode === "replace-dives") &&
-      !window.confirm(
-        t(mode === "replace" ? "replaceBackupConfirm" : "replaceDivesBackupConfirm"),
-      )
+      !(await confirm({
+        message: t(mode === "replace" ? "replaceBackupConfirm" : "replaceDivesBackupConfirm"),
+        tone: "danger",
+      }))
     ) {
       return;
     }
@@ -670,7 +674,7 @@ export function SettingsApp() {
   }
 
   async function eraseDivePhotos() {
-    if (!window.confirm(t("eraseDivePhotosConfirm"))) return;
+    if (!(await confirm({ message: t("eraseDivePhotosConfirm"), tone: "danger" }))) return;
     setBusy(true);
     try {
       const count = await clearLocalDivePhotos();
@@ -684,7 +688,7 @@ export function SettingsApp() {
   }
 
   async function optimizeStoredPhotos() {
-    if (!window.confirm(t("optimizeStoredPhotosConfirm"))) return;
+    if (!(await confirm({ message: t("optimizeStoredPhotosConfirm"), tone: "danger" }))) return;
     setBusy(true);
     setStatus(t("optimizingStoredPhotos"));
     try {
@@ -736,7 +740,7 @@ export function SettingsApp() {
       setStatus(t("chooseTwoDifferentDives"));
       return;
     }
-    if (!window.confirm(t("manualMergeConfirm"))) return;
+    if (!(await confirm({ message: t("manualMergeConfirm"), tone: "danger" }))) return;
     await resolveDuplicate(keepId, removeId);
   }
 
@@ -752,7 +756,7 @@ export function SettingsApp() {
   }
 
   async function eraseAllData() {
-    if (!window.confirm(t("eraseAllDataConfirm"))) return;
+    if (!(await confirm({ message: t("eraseAllDataConfirm"), tone: "danger" }))) return;
     setBusy(true);
     try {
       await clearAllLocalData();
@@ -779,7 +783,7 @@ export function SettingsApp() {
   }
 
   async function eraseDiveData() {
-    if (!window.confirm(t("eraseDiveDataConfirm"))) return;
+    if (!(await confirm({ message: t("eraseDiveDataConfirm"), tone: "danger" }))) return;
     setBusy(true);
     try {
       await clearLocalDiveData();
@@ -1907,6 +1911,7 @@ export function SettingsApp() {
           {status}
         </div>
       </div>
+      {confirmDialog}
     </main>
   );
 }
@@ -2007,8 +2012,7 @@ function BackgroundTile({
 }) {
   const { t } = useAppI18n();
   const [name, setName] = useState(background.displayName || background.fileName);
-  const source = useMemo(() => URL.createObjectURL(background.blob), [background.blob]);
-  useEffect(() => () => URL.revokeObjectURL(source), [source]);
+  const source = useObjectUrl(background.blob);
   const saveName = () => {
     const normalized = name.trim() || background.fileName;
     setName(normalized);
@@ -2019,7 +2023,7 @@ function BackgroundTile({
   return (
     <article className="background-tile">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={source} alt={background.displayName || background.fileName} />
+      {source ? <img src={source} alt={background.displayName || background.fileName} /> : null}
       <label>
         <span>{t("backgroundName")}</span>
         <input
@@ -2039,12 +2043,11 @@ function BackgroundTile({
 }
 
 function LogoPreview({ logo }: { logo: LocalBrandingAsset }) {
-  const source = useMemo(() => URL.createObjectURL(logo.blob), [logo.blob]);
-  useEffect(() => () => URL.revokeObjectURL(source), [source]);
+  const source = useObjectUrl(logo.blob);
   return (
     <div className="logo-settings-preview">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={source} alt={`${logo.fileName} preview`} />
+      {source ? <img src={source} alt={`${logo.fileName} preview`} /> : null}
     </div>
   );
 }

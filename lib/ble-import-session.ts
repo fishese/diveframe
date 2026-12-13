@@ -159,6 +159,7 @@ export async function runBleImportSession(
   let newestFingerprintHex = "";
 
   let persistChain: Promise<void> = Promise.resolve();
+  let persistError: unknown = null;
 
   const captureListener = await diveComputerCapability.addListener(
     "diveCaptured",
@@ -206,6 +207,8 @@ export async function runBleImportSession(
         if (persisted.newCount > 0 && payload.diveDate) {
           newDiveDates.push(payload.diveDate);
         }
+      }).catch((error) => {
+        if (persistError === null) persistError = error;
       });
     },
   );
@@ -215,10 +218,14 @@ export async function runBleImportSession(
     download = await diveComputerCapability.downloadDives({
       limit,
       fingerprintHex,
+      omitDivesInResult: true,
     });
-    await persistChain;
   } finally {
     await captureListener.remove().catch(() => undefined);
+    await persistChain;
+  }
+  if (persistError !== null) {
+    throw persistError;
   }
 
   if (download.product?.trim()) product = download.product.trim();
@@ -246,6 +253,13 @@ export async function runBleImportSession(
       product,
       serialHex,
     };
+  }
+
+  if (typeof download.status === "number" && download.status !== 0) {
+    throw new Error(
+      download.message?.trim() ||
+        `Bluetooth download failed (status ${download.status}).`,
+    );
   }
 
   // Fallback for older native builds that only emit metadata on diveCaptured.
@@ -281,7 +295,7 @@ export async function runBleImportSession(
   }
 
   let checkpointAdvanced = false;
-  if (newestFingerprintHex && product && serialHex) {
+  if (failedParseCount === 0 && newestFingerprintHex && product && serialHex) {
     const checkpoint = buildDeviceCheckpoint({
       descriptor: product,
       serialHex,

@@ -132,6 +132,11 @@ export type DiveComputerDownloadOptions = {
    * newestFingerprintHex).
    */
   fingerprintHex?: string;
+  /**
+   * Omit duplicate `dives` payloads from the final `downloadDives` return
+   * object when the caller already persists streamed `diveCaptured` events.
+   */
+  omitDivesInResult?: boolean;
 };
 
 export type DiveComputerDeviceFoundEvent = {

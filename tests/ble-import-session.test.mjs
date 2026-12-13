@@ -102,3 +102,69 @@ test("streaming storage failures reject without advancing the checkpoint", async
   assert.equal(globalThis.__bleCheckpointWrites, 0);
   delete globalThis.__bleCheckpointWrites;
 });
+
+test("passes omitDivesInResult and awaits persistChain cleanly if downloadDives rejects", async () => {
+  let receivedOptions = null;
+  let persistSettled = false;
+  const rejectedSession = await loadSession({
+    "./ble-persist":
+      "data:text/javascript,export function deviceCheckpointId(d,s){return d+'\\0'+s.toUpperCase()}export function buildDeviceCheckpoint(){return null}export async function prepareBlePersistFromDownload(){return{dives:[],rawRecords:[],checkpoint:null,failedParseCount:0}}export async function prepareBlePersistFromCapturedDive(){return{dives:[{id:'dive-1'}],rawRecords:[],checkpoint:null,failedParseCount:0,diveDate:'2026-08-09T10:00:00'}}",
+    "./dive-computer-capability":
+      "data:text/javascript,let capture;export const diveComputerCapability={isAvailable:()=>true,addListener:async(_e,l)=>{capture=l;return{remove:async()=>{}}},downloadDives:async(opts)=>{globalThis.__bleOpts=opts;capture({dataBase64:'AA==',fingerprintHex:'AA',product:'Perdix',serialHex:'01'});throw new Error('link dropped');}}",
+    "./indexed-db":
+      "data:text/javascript,export async function getLocalDeviceCheckpoint(){return null}export async function clearLocalDeviceCheckpoint(){}export async function persistBleImport(){await new Promise((r)=>setTimeout(r,20));globalThis.__bleSettled=true;return{diveCount:1,newCount:1,alreadyPresentCount:0,checkpointAdvanced:false}}",
+  });
+  await assert.rejects(
+    rejectedSession.runBleImportSession({
+      intent: "history",
+      quantity: { kind: "last-n", n: 1 },
+    }),
+    /link dropped/,
+  );
+  receivedOptions = globalThis.__bleOpts;
+  persistSettled = Boolean(globalThis.__bleSettled);
+  delete globalThis.__bleOpts;
+  delete globalThis.__bleSettled;
+  assert.equal(receivedOptions?.omitDivesInResult, true);
+  assert.equal(persistSettled, true);
+});
+
+test("non-zero download status rejects without advancing the checkpoint", async () => {
+  globalThis.__bleCheckpointWrites = 0;
+  const erroredSession = await loadSession({
+    "./ble-persist":
+      "data:text/javascript,export function deviceCheckpointId(d,s){return d+'\\0'+s.toUpperCase()}export function buildDeviceCheckpoint(){return{id:'checkpoint'}}export async function prepareBlePersistFromDownload(){return{dives:[],rawRecords:[],checkpoint:null,failedParseCount:0}}export async function prepareBlePersistFromCapturedDive(){return{dives:[{id:'dive-1'}],rawRecords:[],checkpoint:null,failedParseCount:0,diveDate:'2026-08-09T10:00:00'}}",
+    "./dive-computer-capability":
+      "data:text/javascript,let capture;export const diveComputerCapability={isAvailable:()=>true,addListener:async(_event,listener)=>{capture=listener;return{remove:async()=>{}}},downloadDives:async()=>{capture({dataBase64:'AA==',fingerprintHex:'AA',product:'Perdix',serialHex:'01'});return{status:-3,message:'Out of memory',cancelled:false,diveCount:1,dives:[],product:'Perdix',serialHex:'01',newestFingerprintHex:'AA'}}}",
+    "./indexed-db":
+      "data:text/javascript,export async function getLocalDeviceCheckpoint(){return null}export async function clearLocalDeviceCheckpoint(){}export async function persistBleImport(payload){if(payload.checkpoint){globalThis.__bleCheckpointWrites+=1;return{diveCount:0,newCount:0,alreadyPresentCount:0,checkpointAdvanced:true}}return{diveCount:1,newCount:1,alreadyPresentCount:0,checkpointAdvanced:false}}",
+  });
+  await assert.rejects(
+    erroredSession.runBleImportSession({
+      intent: "history",
+      quantity: { kind: "last-n", n: 1 },
+    }),
+    /Out of memory/,
+  );
+  assert.equal(globalThis.__bleCheckpointWrites, 0);
+  delete globalThis.__bleCheckpointWrites;
+});
+
+test("parse failures do not advance the checkpoint on a zero-status download", async () => {
+  globalThis.__bleCheckpointWrites = 0;
+  const parseFailedSession = await loadSession({
+    "./ble-persist":
+      "data:text/javascript,export function deviceCheckpointId(d,s){return d+'\\0'+s.toUpperCase()}export function buildDeviceCheckpoint(){return{id:'checkpoint'}}export async function prepareBlePersistFromDownload(){return{dives:[],rawRecords:[],checkpoint:null,failedParseCount:0}}export async function prepareBlePersistFromCapturedDive(){return{dives:[],rawRecords:[],checkpoint:null,failedParseCount:1,diveDate:null}}",
+    "./dive-computer-capability":
+      "data:text/javascript,let capture;export const diveComputerCapability={isAvailable:()=>true,addListener:async(_event,listener)=>{capture=listener;return{remove:async()=>{}}},downloadDives:async()=>{capture({dataBase64:'AA==',fingerprintHex:'AA',product:'Perdix',serialHex:'01'});return{status:0,message:'Success',cancelled:false,diveCount:1,dives:[],product:'Perdix',serialHex:'01',newestFingerprintHex:'AA'}}}",
+    "./indexed-db":
+      "data:text/javascript,export async function getLocalDeviceCheckpoint(){return null}export async function clearLocalDeviceCheckpoint(){}export async function persistBleImport(payload){if(payload.checkpoint){globalThis.__bleCheckpointWrites+=1;return{diveCount:0,newCount:0,alreadyPresentCount:0,checkpointAdvanced:true}}return{diveCount:0,newCount:0,alreadyPresentCount:0,checkpointAdvanced:false}}",
+  });
+  const result = await parseFailedSession.runBleImportSession({
+    intent: "new",
+  });
+  assert.equal(result.failedParseCount, 1);
+  assert.equal(result.checkpointAdvanced, false);
+  assert.equal(globalThis.__bleCheckpointWrites, 0);
+  delete globalThis.__bleCheckpointWrites;
+});

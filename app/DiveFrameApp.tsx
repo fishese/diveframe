@@ -31,7 +31,11 @@ import {
   X,
 } from "lucide-react";
 import { AppTopbar } from "./components/AppTopbar";
+import { useConfirmDialog } from "./components/ConfirmDialog";
+import { useDialogA11y } from "./components/useDialogA11y";
 import { useAppBackHandler } from "./AppBackProvider";
+import { useAppRouteHref } from "./AppRouteProvider";
+import { useObjectUrl } from "./useObjectUrl";
 import {
   type ChangeEvent,
   type ReactNode,
@@ -189,6 +193,10 @@ type SharedBackgroundChoice = {
 const MINIMUM_AVERAGE_SAC_DURATION_SECONDS = 20 * 60;
 export function DiveFrameApp() {
   const { language, t } = useAppI18n();
+  const translateRef = useRef(t);
+  useEffect(() => {
+    translateRef.current = t;
+  }, [t]);
   const [dives, setDives] = useState<Dive[]>([]);
   const [mergeGroups, setMergeGroups] = useState<LocalDiveMergeGroup[]>([]);
   const [trips, setTrips] = useState<LocalTrip[]>([]);
@@ -226,6 +234,9 @@ export function DiveFrameApp() {
   const [deleteSelectedConfirmOpen, setDeleteSelectedConfirmOpen] =
     useState(false);
   const [mergeConfirmOpen, setMergeConfirmOpen] = useState(false);
+  const deleteSelectedDialogRef = useRef<HTMLElement>(null);
+  const mergeDialogRef = useRef<HTMLElement>(null);
+  const { confirm, confirmDialog } = useConfirmDialog(t);
   const [photoMetadataExportOpen, setPhotoMetadataExportOpen] = useState(false);
   const [showOriginalSegments, setShowOriginalSegments] = useState(false);
   const [shortDiveMaxMinutesInput, setShortDiveMaxMinutesInput] = useState("");
@@ -254,11 +265,20 @@ export function DiveFrameApp() {
     LocalSiteContribution[]
   >([]);
 
+  const scheduleStorageEstimateRefresh = useCallback((generation: number) => {
+    void getLocalBackupSizeEstimate()
+      .then((nextStorageEstimate) => {
+        if (generation === refreshGenerationRef.current) {
+          setStorageEstimate(nextStorageEstimate);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
   const refreshDives = useCallback(async (preferredId?: string) => {
     const generation = ++refreshGenerationRef.current;
-    const [next, nextStorageEstimate, nextTrips, nextSupplementaryCatalog, nextContributions, nextGroups] = await Promise.all([
+    const [next, nextTrips, nextSupplementaryCatalog, nextContributions, nextGroups] = await Promise.all([
       listLocalDives(),
-      getLocalBackupSizeEstimate(),
       listLocalTrips(),
       getLocalSupplementaryCatalog(),
       listLocalSiteContributions(),
@@ -267,7 +287,6 @@ export function DiveFrameApp() {
     if (generation !== refreshGenerationRef.current) return;
     setDives(next);
     setMergeGroups(nextGroups);
-    setStorageEstimate(nextStorageEstimate);
     setTrips(nextTrips);
     setSupplementaryCatalog(nextSupplementaryCatalog);
     setSiteContributions(nextContributions);
@@ -278,25 +297,24 @@ export function DiveFrameApp() {
         ? current
         : presentation[0]?.id ?? null),
     );
-    setStatus(next.length ? t("divesReady", { count: next.length }) : t("importDiveLog"));
-  }, [t]);
+    setStatus(next.length ? translateRef.current("divesReady", { count: next.length }) : translateRef.current("importDiveLog"));
+    scheduleStorageEstimateRefresh(generation);
+  }, [scheduleStorageEstimateRefresh]);
 
   useEffect(() => {
     let active = true;
     const generation = ++refreshGenerationRef.current;
     Promise.all([
       listLocalDives(),
-      getLocalBackupSizeEstimate(),
       listLocalTrips(),
       getLocalSupplementaryCatalog(),
       listLocalSiteContributions(),
       listLocalDiveMergeGroups(),
     ])
-      .then(([next, nextStorageEstimate, nextTrips, nextSupplementaryCatalog, nextContributions, nextGroups]) => {
+      .then(([next, nextTrips, nextSupplementaryCatalog, nextContributions, nextGroups]) => {
         if (!active || generation !== refreshGenerationRef.current) return;
         setDives(next);
         setMergeGroups(nextGroups);
-        setStorageEstimate(nextStorageEstimate);
         setTrips(nextTrips);
         setSupplementaryCatalog(nextSupplementaryCatalog);
         setSiteContributions(nextContributions);
@@ -305,18 +323,19 @@ export function DiveFrameApp() {
         const requestedDive = presentation.find((dive) => dive.id === requestedDiveId);
         setSelectedId(requestedDive?.id ?? presentation[0]?.id ?? null);
         setMobileDetail(Boolean(requestedDive));
-        setStatus(next.length ? t("divesReady", { count: next.length }) : t("importDiveLog"));
+        setStatus(next.length ? translateRef.current("divesReady", { count: next.length }) : translateRef.current("importDiveLog"));
         void requestPersistentLocalStorage();
+        scheduleStorageEstimateRefresh(generation);
       })
       .catch((error) => {
         if (active && generation === refreshGenerationRef.current) {
-          setStatus(error instanceof Error ? error.message : t("unableLoadDives"));
+          setStatus(error instanceof Error ? error.message : translateRef.current("unableLoadDives"));
         }
       });
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [scheduleStorageEstimateRefresh]);
 
   useEffect(() => {
     return subscribeLocalDataChanges(() => {
@@ -883,7 +902,7 @@ export function DiveFrameApp() {
   }
 
   async function deletePhoto(attachment: Attachment) {
-    if (!selected || !window.confirm(t("deletePhotoConfirm"))) return;
+    if (!selected || !(await confirm({ message: t("deletePhotoConfirm"), tone: "danger" }))) return;
     if (selected.mergeGroupId) {
       setStatus(t("cannotEditMergedPhotos"));
       return;
@@ -1160,6 +1179,19 @@ export function DiveFrameApp() {
     return evaluateSegmentMerge(members);
   }, [dives, mergeConfirmOpen, mergeSelectionIds]);
 
+  useDialogA11y({
+    open: deleteSelectedConfirmOpen,
+    dialogRef: deleteSelectedDialogRef,
+    canClose: !busy,
+    onClose: () => setDeleteSelectedConfirmOpen(false),
+  });
+  useDialogA11y({
+    open: Boolean(mergePreview),
+    dialogRef: mergeDialogRef,
+    canClose: !busy,
+    onClose: () => setMergeConfirmOpen(false),
+  });
+
   async function mergeSelectedSegments() {
     if (!mergePreview?.ok || mergeSelectionIds.length < 2) return;
     setBusy(true);
@@ -1403,11 +1435,13 @@ export function DiveFrameApp() {
   async function removeTrip(tripId: string) {
     const assignedCount = dives.filter((dive) => dive.tripId === tripId).length;
     const tripName = trips.find((trip) => trip.id === tripId)?.name ?? "";
-    const confirmed = window.confirm(
-      assignedCount > 0
-        ? t("deleteTripConfirmWithDives", { name: tripName, count: assignedCount })
-        : t("deleteTripConfirm", { name: tripName }),
-    );
+    const confirmed = await confirm({
+      message:
+        assignedCount > 0
+          ? t("deleteTripConfirmWithDives", { name: tripName, count: assignedCount })
+          : t("deleteTripConfirm", { name: tripName }),
+      tone: "danger",
+    });
     if (!confirmed) return false;
     setBusy(true);
     setStatus(t("savingTripAssignment"));
@@ -2089,10 +2123,12 @@ export function DiveFrameApp() {
           }}
         >
           <section
+            ref={deleteSelectedDialogRef}
             className="photo-location-help-panel"
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-selected-dives-title"
+            tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
           >
             <header className="photo-location-help-header">
@@ -2160,10 +2196,12 @@ export function DiveFrameApp() {
           }}
         >
           <section
+            ref={mergeDialogRef}
             className="photo-location-help-panel"
             role="dialog"
             aria-modal="true"
             aria-labelledby="merge-segments-title"
+            tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
           >
             <header className="photo-location-help-header">
@@ -2245,6 +2283,7 @@ export function DiveFrameApp() {
           </section>
         </div>
       ) : null}
+      {confirmDialog}
     </main>
   );
 }
@@ -2494,6 +2533,7 @@ function DiveDetail({
   onDiveChange: (dive: Dive) => void;
 }) {
   const { language, t } = useAppI18n();
+  const appRouteHref = useAppRouteHref();
   const merged = Boolean(dive.mergeGroupId);
   const composeDiveId = dive.memberDiveIds?.[0] ?? dive.id;
   const calculated = safeJson(dive.calculatedJson);
@@ -2517,6 +2557,8 @@ function DiveDetail({
   const [timeDraft, setTimeDraft] = useState("");
   const [timeDirty, setTimeDirty] = useState(false);
   const [deleteDiveConfirmOpen, setDeleteDiveConfirmOpen] = useState(false);
+  const deleteDiveDialogRef = useRef<HTMLElement>(null);
+  const photoHelpDialogRef = useRef<HTMLElement>(null);
   const [buddyDraft, setBuddyDraft] = useState(dive.buddy ?? "");
   const buddySuggestions = useMemo(
     () => matchBuddySuggestions(buddyDraft, knownBuddyNames),
@@ -2737,6 +2779,17 @@ function DiveDetail({
     setPhotoLocationHelpOpen(false);
     return true;
   }, photoLocationHelpOpen);
+  useDialogA11y({
+    open: deleteDiveConfirmOpen,
+    dialogRef: deleteDiveDialogRef,
+    canClose: !busy,
+    onClose: () => setDeleteDiveConfirmOpen(false),
+  });
+  useDialogA11y({
+    open: photoLocationHelpOpen,
+    dialogRef: photoHelpDialogRef,
+    onClose: () => setPhotoLocationHelpOpen(false),
+  });
   const [addLocationPhotoToDive, setAddLocationPhotoToDive] = useState(false);
   const photoLocationInputRef = useRef<HTMLInputElement>(null);
 
@@ -3750,7 +3803,7 @@ function DiveDetail({
             {attachments.map((attachment) => (
               <article className="photo-tile" key={attachment.id}>
                 <Link
-                  href={`/compose?dive=${encodeURIComponent(attachment.diveId)}&photo=${encodeURIComponent(attachment.id)}`}
+                  href={appRouteHref(`/compose?dive=${encodeURIComponent(attachment.diveId)}&photo=${encodeURIComponent(attachment.id)}`)}
                   className="photo-compose-target"
                   aria-label={t("compose")}
                 >
@@ -3809,7 +3862,7 @@ function DiveDetail({
         )}
         <div className="photo-gallery-actions">
           <Link
-            href={`/compose?dive=${encodeURIComponent(composeDiveId)}`}
+            href={appRouteHref(`/compose?dive=${encodeURIComponent(composeDiveId)}`)}
             className="button button-primary"
           >
             <Sparkles size={17} /> {t("createShareImage")}
@@ -3837,10 +3890,12 @@ function DiveDetail({
           }}
         >
           <section
+            ref={deleteDiveDialogRef}
             className="photo-location-help-panel"
             role="dialog"
             aria-modal="true"
             aria-labelledby={`delete-dive-title-${dive.id}`}
+            tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
           >
             <header className="photo-location-help-header">
@@ -3898,10 +3953,12 @@ function DiveDetail({
           onClick={() => setPhotoLocationHelpOpen(false)}
         >
           <section
+            ref={photoHelpDialogRef}
             className="photo-location-help-panel"
             role="dialog"
             aria-modal="true"
             aria-labelledby={`photo-location-help-title-${dive.id}`}
+            tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
           >
             <header className="photo-location-help-header">
@@ -3920,7 +3977,7 @@ function DiveDetail({
             </header>
             <p>
               {t("photoLocationHelpBody")}{" "}
-              <Link href="/android">{t("photoLocationHelpAndroidApp")}</Link>{" "}
+              <Link href={appRouteHref("/android")}>{t("photoLocationHelpAndroidApp")}</Link>{" "}
               {t("photoLocationHelpBodySuffix")}
               <br />
               {t("photoLocationHelpSocial")}
@@ -3946,11 +4003,8 @@ function LocalPhotoImage({
   attachment: Attachment;
   alt: string;
 }) {
-  const objectUrl = useMemo(
-    () => URL.createObjectURL(attachment.blob),
-    [attachment.blob],
-  );
-  useEffect(() => () => URL.revokeObjectURL(objectUrl), [objectUrl]);
+  const objectUrl = useObjectUrl(attachment.blob);
+  if (!objectUrl) return null;
 
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={objectUrl} alt={alt} loading="lazy" />;
@@ -3965,11 +4019,8 @@ function SharedBackgroundChoiceTile({
   diveId: string;
   t: AppTranslate;
 }) {
-  const objectUrl = useMemo(
-    () => URL.createObjectURL(background.blob),
-    [background.blob],
-  );
-  useEffect(() => () => URL.revokeObjectURL(objectUrl), [objectUrl]);
+  const appRouteHref = useAppRouteHref();
+  const objectUrl = useObjectUrl(background.blob);
   const sourceLabel =
     background.source === "bundled" ? t("includedBackground") : t("libraryPhoto");
   const label = background.source === "bundled" ? t("bubblesBackground") : background.label;
@@ -3977,12 +4028,12 @@ function SharedBackgroundChoiceTile({
   return (
     <Link
       className="shared-background-choice"
-      href={`/compose?dive=${encodeURIComponent(diveId)}&photo=${encodeURIComponent(background.id)}`}
+      href={appRouteHref(`/compose?dive=${encodeURIComponent(diveId)}&photo=${encodeURIComponent(background.id)}`)}
       aria-label={`${label} · ${sourceLabel}`}
     >
       <span className="shared-background-thumb">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={objectUrl} alt="" loading="lazy" />
+        {objectUrl ? <img src={objectUrl} alt="" loading="lazy" /> : null}
         <small>{sourceLabel}</small>
       </span>
       <span>{label}</span>

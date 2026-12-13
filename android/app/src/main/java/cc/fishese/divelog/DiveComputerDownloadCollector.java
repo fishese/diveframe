@@ -12,6 +12,7 @@ import java.util.List;
  * IndexedDB persist on the JavaScript side.
  */
 final class DiveComputerDownloadCollector {
+    private final boolean retainDives;
     private final List<byte[]> dives = new ArrayList<>();
     private final List<byte[]> fingerprints = new ArrayList<>();
     private final List<DiveComputerNative.ParsedDive> parsedDives = new ArrayList<>();
@@ -20,6 +21,16 @@ final class DiveComputerDownloadCollector {
     private int serial;
     private int progressCurrent;
     private int progressMaximum;
+    private int totalDiveCount;
+    private String newestFingerprintHex = "";
+
+    DiveComputerDownloadCollector() {
+        this(true);
+    }
+
+    DiveComputerDownloadCollector(boolean retainDives) {
+        this.retainDives = retainDives;
+    }
 
     void onDevInfo(int model, int firmware, int serial) {
         this.model = model;
@@ -30,13 +41,20 @@ final class DiveComputerDownloadCollector {
     void onDive(byte[] data, byte[] fingerprint, DiveComputerNative.ParsedDive parsed) {
         byte[] diveData = data == null ? new byte[0] : data;
         byte[] fp = fingerprint == null ? new byte[0] : fingerprint;
-        dives.add(diveData);
-        fingerprints.add(fp);
-        parsedDives.add(parsed);
+        String fpHex = fingerprintHex(fp);
+        totalDiveCount++;
+        if (newestFingerprintHex.isEmpty() && !fpHex.isEmpty()) {
+            newestFingerprintHex = fpHex;
+        }
+        if (retainDives) {
+            dives.add(diveData);
+            fingerprints.add(fp);
+            parsedDives.add(parsed);
+        }
         DiveComputerNative.emitDiveCaptured(
-            dives.size(),
+            totalDiveCount,
             diveData.length,
-            fingerprintHex(fp),
+            fpHex,
             Base64.encodeToString(diveData, Base64.NO_WRAP),
             parsed,
             serial
@@ -46,11 +64,19 @@ final class DiveComputerDownloadCollector {
     void onProgress(int current, int maximum) {
         progressCurrent = current;
         progressMaximum = maximum;
-        DiveComputerNative.emitProgress(current, maximum, dives.size());
+        DiveComputerNative.emitProgress(current, maximum, totalDiveCount);
     }
 
     int diveCount() {
         return dives.size();
+    }
+
+    int totalDiveCount() {
+        return totalDiveCount;
+    }
+
+    String newestFingerprintHex() {
+        return newestFingerprintHex;
     }
 
     byte[] diveAt(int index) {

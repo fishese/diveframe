@@ -1,6 +1,6 @@
 // Bump this when a deployed shell needs to evict stale cached module URLs.
 // IndexedDB is separate and is intentionally never touched by this cache reset.
-const CACHE_NAME = "diveframe-shell-v18";
+const CACHE_NAME = "diveframe-shell-v19";
 const APP_SHELL = [
   "/",
   "/settings",
@@ -27,6 +27,7 @@ const APP_SHELL = [
   "/maps/world-dive-map-detail-light.svg",
   "/examples/sample-dive.uddf",
   "/examples/dive-site-catalog-ai-prompt.md",
+  "/overlay-fonts.css",
 ];
 
 self.addEventListener("install", (event) => {
@@ -72,9 +73,9 @@ self.addEventListener("fetch", (event) => {
               ? url.pathname.replace(/\/+$/, "")
               : url.pathname;
           return (
-            (await caches.match(request)) ||
-            (await caches.match(pathname)) ||
-            caches.match("/")
+            (await matchCurrentCache(request)) ||
+            (await matchCurrentCache(pathname)) ||
+            matchCurrentCache("/")
           );
         }),
     );
@@ -82,7 +83,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then(
+    matchCurrentCache(request).then(
       (cached) =>
         cached ||
         fetch(request).then(async (response) => {
@@ -92,6 +93,10 @@ self.addEventListener("fetch", (event) => {
     ),
   );
 });
+
+function matchCurrentCache(request) {
+  return caches.open(CACHE_NAME).then((cache) => cache.match(request));
+}
 
 async function cacheSuccessfulResponse(request, response) {
   if (!response.ok) return;
@@ -111,29 +116,43 @@ async function cacheSuccessfulResponse(request, response) {
  */
 async function cacheAppShell() {
   const cache = await caches.open(CACHE_NAME);
-  const assets = new Set();
-  for (const path of APP_SHELL) {
-    const response = await fetch(path, { cache: "reload" });
-    if (!response.ok) throw new Error(`Unable to cache app shell: ${path}`);
-    await cache.put(path, response.clone());
-    if (path === "/sqljs-provenance.json") {
-      const manifest = await response.clone().json();
-      if (!/^\/sql-wasm\.[a-f0-9]{64}\.wasm$/.test(manifest.wasmPath)) {
-        throw new Error("Invalid sql.js WASM cache path");
-      }
-      assets.add(manifest.wasmPath);
+  try {
+    const assets = new Set();
+    const batchSize = 6;
+    for (let index = 0; index < APP_SHELL.length; index += batchSize) {
+      const batch = APP_SHELL.slice(index, index + batchSize);
+      await Promise.all(
+        batch.map(async (path) => {
+          const response = await fetch(path, { cache: "reload" });
+          if (!response.ok) throw new Error(`Unable to cache app shell: ${path}`);
+          await cache.put(path, response.clone());
+          if (path === "/sqljs-provenance.json") {
+            const manifest = await response.clone().json();
+            if (!/^\/sql-wasm\.[a-f0-9]{64}\.wasm$/.test(manifest.wasmPath)) {
+              throw new Error("Invalid sql.js WASM cache path");
+            }
+            assets.add(manifest.wasmPath);
+          }
+          if ((response.headers.get("content-type") || "").includes("text/html")) {
+            discoverShellAssets(await response.text(), assets);
+          }
+        }),
+      );
     }
-    if ((response.headers.get("content-type") || "").includes("text/html")) {
-      discoverShellAssets(await response.text(), assets);
+    const assetList = [...assets];
+    for (let index = 0; index < assetList.length; index += batchSize) {
+      await Promise.all(
+        assetList.slice(index, index + batchSize).map(async (path) => {
+          const response = await fetch(path, { cache: "reload" });
+          if (!response.ok) throw new Error(`Unable to cache app asset: ${path}`);
+          await cache.put(path, response);
+        }),
+      );
     }
+  } catch (error) {
+    await caches.delete(CACHE_NAME).catch(() => undefined);
+    throw error;
   }
-  await Promise.all(
-    [...assets].map(async (path) => {
-      const response = await fetch(path, { cache: "reload" });
-      if (!response.ok) throw new Error(`Unable to cache app asset: ${path}`);
-      await cache.put(path, response);
-    }),
-  );
 }
 
 function discoverShellAssets(html, assets) {

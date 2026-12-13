@@ -42,10 +42,22 @@ const DIVE_DETAIL_COLUMNS = [
   "GasNotes",
 ] as const;
 
+let sqlJsPromise: ReturnType<typeof initSqlJs> | null = null;
+
+function getSqlJs() {
+  if (!sqlJsPromise) {
+    sqlJsPromise = initSqlJs({ locateFile: () => sqlWasmUrl }).catch((error) => {
+      sqlJsPromise = null;
+      throw error;
+    });
+  }
+  return sqlJsPromise;
+}
+
 export async function readShearwaterDatabase(
   file: File,
 ): Promise<LocalImportedDive[]> {
-  const SQL = await initSqlJs({ locateFile: () => sqlWasmUrl });
+  const SQL = await getSqlJs();
   const database = new SQL.Database(new Uint8Array(await file.arrayBuffer()));
   try {
     const tables = database.exec(

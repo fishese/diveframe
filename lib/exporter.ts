@@ -60,5 +60,7 @@ export async function exportComposition(
 function ratioNumber(ratio: CanvasRatio, original: number) {
   if (ratio === "original") return original;
   const [width, height] = ratio.split(":").map(Number);
-  return width / height;
+  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
+    ? width / height
+    : original;
 }

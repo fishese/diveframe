@@ -149,7 +149,7 @@ function downloadInBrowser(blob: Blob, fileName: string) {
   link.href = URL.createObjectURL(blob);
   link.download = fileName;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
 function blobToBase64(blob: Blob) {

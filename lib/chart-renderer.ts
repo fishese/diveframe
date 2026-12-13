@@ -18,10 +18,7 @@ export function buildPressureSeries(
   dive: Dive,
   settings: Pick<ComposerSettings, "pressureColor">,
 ): ChartSeries[] {
-  const cylinders = Math.max(
-    0,
-    ...dive.samples.map((sample) => sample.pressuresBar.length),
-  );
+  const cylinders = dive.samples.reduce((m, s) => (s.pressuresBar.length > m ? s.pressuresBar.length : m), 0);
   return Array.from({ length: cylinders }, (_, cylinder) => ({
     id: `pressure-${cylinder}`,
     color: settings.pressureColor,
@@ -95,8 +92,8 @@ export function renderDiveChart(
 ) {
   if (settings.chartMode === "hidden" || !dive.samples.length) return false;
   const samples = downsampleProfile(dive.samples, Math.max(240, Math.round(rect.width / 2)));
-  const maximumTime = Math.max(...samples.map((sample) => sample.elapsedSeconds), 1);
-  const maximumDepth = Math.max(...samples.map((sample) => sample.depthM), 1);
+  const maximumTime = samples.reduce((m, s) => (s.elapsedSeconds > m ? s.elapsedSeconds : m), 1);
+  const maximumDepth = samples.reduce((m, s) => (s.depthM > m ? s.depthM : m), 1);
   const labelSize = Math.max(11, Math.round(Math.min(rect.width, rect.height) * 0.055));
   const axisPadding = settings.showAxisLabels
     ? {
@@ -345,8 +342,8 @@ function renderSparseLine(
     Math.max(240, Math.round(rect.width / 2)),
   );
   if (!values.length) return;
-  const minimum = Math.min(...values.map((item) => item.value));
-  const maximum = Math.max(...values.map((item) => item.value));
+  const minimum = values.reduce((m, item) => (item.value < m ? item.value : m), values[0].value);
+  const maximum = values.reduce((m, item) => (item.value > m ? item.value : m), values[0].value);
   const range = Math.max(maximum - minimum, 1);
   context.beginPath();
   values.forEach(({ sample, value }, index) => {

@@ -52,7 +52,11 @@ if (!built) {
   process.exit(1);
 }
 
+const excludedOgImage = resolve(clientDir, "og.png");
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
-cpSync(clientDir, outDir, { recursive: true });
+cpSync(clientDir, outDir, {
+  recursive: true,
+  filter: (source) => resolve(source) !== excludedOgImage,
+});
 console.log(`Native web assets ready at ${outDir}`);

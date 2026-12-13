@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FONTS_DIR = resolve(ROOT, "public", "fonts");
-const OUT_CSS = resolve(ROOT, "app", "overlay-fonts.css");
+const OUT_CSS = resolve(ROOT, "public", "overlay-fonts.css");
 
 const GOOGLE_CSS =
   "https://fonts.googleapis.com/css2?family=Huninn&family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap";

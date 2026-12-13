@@ -44,8 +44,15 @@ import java.util.concurrent.Executors;
 )
 public class PhotoLocationPlugin extends Plugin {
     private static final String CACHE_DIRECTORY = "photo-location";
+    private static final long STALE_CACHE_MAX_AGE_MS = 60L * 60L * 1000L;
 
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+
+    @Override
+    public void load() {
+        super.load();
+        ioExecutor.execute(() -> cleanupStaleCacheFiles(STALE_CACHE_MAX_AGE_MS));
+    }
 
     @PluginMethod
     public void pickPhotoLocation(PluginCall call) {
@@ -209,7 +216,11 @@ public class PhotoLocationPlugin extends Plugin {
         if (uriValue != null) {
             try {
                 Uri uri = Uri.parse(uriValue);
-                File candidate = new File(uri.getPath()).getCanonicalFile();
+                String uriPath = uri.getPath();
+                if (uriPath == null) {
+                    throw new IllegalArgumentException("Missing temporary file path.");
+                }
+                File candidate = new File(uriPath).getCanonicalFile();
                 File directory = cacheDirectory().getCanonicalFile();
                 String directoryPrefix = directory.getPath() + File.separator;
                 if (candidate.getPath().startsWith(directoryPrefix)) {
@@ -269,8 +280,26 @@ public class PhotoLocationPlugin extends Plugin {
             : message;
     }
 
+    private void cleanupStaleCacheFiles(long maxAgeMs) {
+        try {
+            File directory = cacheDirectory();
+            File[] files = directory.listFiles();
+            if (files == null) return;
+            long cutoff = System.currentTimeMillis() - maxAgeMs;
+            for (File file : files) {
+                if (file.isFile() && (maxAgeMs <= 0L || file.lastModified() <= cutoff)) {
+                    // Best-effort cleanup of abandoned temporary photo copies.
+                    file.delete();
+                }
+            }
+        } catch (Exception ignored) {
+            // Cleanup must never crash plugin lifecycle hooks.
+        }
+    }
+
     @Override
     protected void handleOnDestroy() {
+        cleanupStaleCacheFiles(0L);
         ioExecutor.shutdownNow();
         super.handleOnDestroy();
     }

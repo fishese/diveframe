@@ -1,9 +1,11 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAppBackHandler } from "@/app/AppBackProvider";
 import { useAppI18n } from "@/app/AppI18nProvider";
+import { useConfirmDialog } from "./ConfirmDialog";
+import { useDialogA11y } from "./useDialogA11y";
 import type { AppLanguage } from "@/lib/app-i18n";
 import { formatCoordinatePair } from "@/lib/coordinate-input";
 import type { DiveMemo } from "@/lib/dive-memos";
@@ -140,6 +142,19 @@ export function MemoDiveMatchHints(props: MemoDiveMatchHintsProps) {
   const [postApply, setPostApply] = useState<PostApplyState | null>(null);
   const [memoDeleted, setMemoDeleted] = useState(false);
   const [matchesOpen, setMatchesOpen] = useState(props.mode === "on-dive");
+  const { confirm, confirmDialog } = useConfirmDialog(t);
+  const postApplyDialogRef = useRef<HTMLElement>(null);
+  useDialogA11y({
+    open: Boolean(postApply),
+    dialogRef: postApplyDialogRef,
+    canClose: !busy,
+    onClose: () => {
+      if (!busy && postApply) {
+        props.onDiveChange(postApply.dive);
+        setPostApply(null);
+      }
+    },
+  });
   useAppBackHandler(() => {
     if (postApply) {
       props.onDiveChange(postApply.dive);
@@ -209,7 +224,7 @@ export function MemoDiveMatchHints(props: MemoDiveMatchHintsProps) {
   }
 
   async function confirmDeleteMemo(memo: DiveMemo) {
-    if (!window.confirm(t("memoMatchDeleteConfirm"))) return;
+    if (!(await confirm({ message: t("memoMatchDeleteConfirm"), tone: "danger" }))) return;
     setBusy(true);
     setStatus(null);
     try {
@@ -590,7 +605,9 @@ export function MemoDiveMatchHints(props: MemoDiveMatchHintsProps) {
           onClick={dismissPostApplyDialog}
         >
           <section
+            ref={postApplyDialogRef}
             className="memo-match-dialog"
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="memo-match-applied-title"
@@ -618,6 +635,7 @@ export function MemoDiveMatchHints(props: MemoDiveMatchHintsProps) {
           </section>
         </div>
         ) : null}
+        {confirmDialog}
       </div>
     </section>
   );

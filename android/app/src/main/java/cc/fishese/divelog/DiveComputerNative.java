@@ -33,7 +33,8 @@ final class DiveComputerNative {
     static native DownloadResult nativeDownload(
         String productName,
         int limit,
-        byte[] fingerprint
+        byte[] fingerprint,
+        boolean omitResultDives
     );
 
     interface DownloadListener {
@@ -229,6 +230,8 @@ final class DiveComputerNative {
         final int firmware;
         final int serial;
         final List<RawDive> dives;
+        final int diveCount;
+        final String newestFingerprintHex;
         final String logTail;
 
         DownloadResult(
@@ -241,6 +244,8 @@ final class DiveComputerNative {
             int firmware,
             int serial,
             List<RawDive> dives,
+            int diveCount,
+            String newestFingerprintHex,
             String logTail
         ) {
             this.status = status;
@@ -252,11 +257,13 @@ final class DiveComputerNative {
             this.firmware = firmware;
             this.serial = serial;
             this.dives = dives == null ? new ArrayList<>() : dives;
+            this.diveCount = Math.max(diveCount, this.dives.size());
+            this.newestFingerprintHex = newestFingerprintHex == null ? "" : newestFingerprintHex;
             this.logTail = logTail == null ? "" : logTail;
         }
 
         static DownloadResult failure(int status, String message) {
-            return new DownloadResult(status, message, "", "", 0, 0, 0, 0, null, "");
+            return new DownloadResult(status, message, "", "", 0, 0, 0, 0, null, 0, "", "");
         }
     }
 

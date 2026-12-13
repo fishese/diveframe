@@ -14,7 +14,9 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppI18n } from "../AppI18nProvider";
 import { useAppBackHandler, useAppBackParent } from "../AppBackProvider";
+import { useAppRouteHref } from "../AppRouteProvider";
 import { AppTopbar } from "../components/AppTopbar";
+import { useDialogA11y } from "../components/useDialogA11y";
 import { MemoDiveMatchHints } from "../components/MemoDiveMatchHints";
 import {
   createDiveMemoId,
@@ -68,6 +70,7 @@ function roundCoord(value: number) {
 
 export function MemosApp() {
   const { t } = useAppI18n();
+  const appRouteHref = useAppRouteHref();
   useAppBackParent("/");
   const [memos, setMemos] = useState<DiveMemo[]>([]);
   const [dives, setDives] = useState<LocalDive[]>([]);
@@ -81,6 +84,12 @@ export function MemosApp() {
   const [busy, setBusy] = useState(false);
   const [editingHeadingId, setEditingHeadingId] = useState<string | null>(null);
   const [photoHelpOpen, setPhotoHelpOpen] = useState(false);
+  const photoHelpDialogRef = useRef<HTMLElement>(null);
+  useDialogA11y({
+    open: photoHelpOpen,
+    dialogRef: photoHelpDialogRef,
+    onClose: () => setPhotoHelpOpen(false),
+  });
   const [scrollToMemoId, setScrollToMemoId] = useState<string | null>(null);
   const webPhotoInputRef = useRef<HTMLInputElement>(null);
   const photoTargetIdRef = useRef<string | null>(null);
@@ -460,7 +469,9 @@ export function MemosApp() {
           onClick={() => setPhotoHelpOpen(false)}
         >
           <section
+            ref={photoHelpDialogRef}
             className="photo-location-help-panel"
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             onClick={(event) => event.stopPropagation()}
@@ -478,7 +489,7 @@ export function MemosApp() {
             </header>
             <p>
               {t("photoLocationHelpBody")}{" "}
-              <Link href="/android">{t("photoLocationHelpAndroidApp")}</Link>{" "}
+              <Link href={appRouteHref("/android")}>{t("photoLocationHelpAndroidApp")}</Link>{" "}
               {t("photoLocationHelpBodySuffix")}
               <br />
               {t("photoLocationHelpSocial")}

@@ -281,7 +281,11 @@ export async function prepareBlePersistFromDownload(
     newestFingerprintHex: download.newestFingerprintHex,
   });
 
-  return { ...payload, failedParseCount };
+  return {
+    ...payload,
+    checkpoint: failedParseCount === 0 ? payload.checkpoint : null,
+    failedParseCount,
+  };
 }
 
 /** One streamed dive from a rich `diveCaptured` event (no checkpoint). */

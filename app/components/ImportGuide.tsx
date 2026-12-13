@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { AppTranslate } from "@/lib/app-i18n";
+import { useAppRouteHref } from "../AppRouteProvider";
 
 const SUBSURFACE_COMPUTER_FAMILIES = [
   "Aeris",
@@ -63,6 +64,7 @@ export function ImportGuide({
   onChooseFiles: () => void;
   t: AppTranslate;
 }) {
+  const appRouteHref = useAppRouteHref();
   return (
     <section className="import-guide-page">
       <div className="import-guide-shell">
@@ -107,7 +109,7 @@ export function ImportGuide({
               <p>{t("importGuideBackupPrompt")}</p>
               <Link
                 className="button button-secondary"
-                href="/settings#backup-transfer"
+                href={appRouteHref("/settings#backup-transfer")}
               >
                 {t("openBackupTools")}
               </Link>
@@ -115,7 +117,7 @@ export function ImportGuide({
             <div className="import-guide-backup-card">
               <FileText size={20} aria-hidden="true" />
               <p>{t("importGuideMemosPrompt")}</p>
-              <Link className="button button-secondary" href="/memos">
+              <Link className="button button-secondary" href={appRouteHref("/memos")}>
                 {t("openDiveMemos")}
               </Link>
             </div>

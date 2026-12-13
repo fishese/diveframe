@@ -237,13 +237,21 @@ public class DiveComputerPlugin extends Plugin {
 
     @PluginMethod
     public void connect(PluginCall call) {
+        if (getPermissionState(bluetoothAlias()) != PermissionState.GRANTED) {
+            call.reject("Bluetooth permission was denied.", "permission_denied");
+            return;
+        }
         String address = call.getString("address");
+        if (address == null || address.trim().isEmpty()) {
+            call.reject("Device address is required.", "invalid_args");
+            return;
+        }
         String name = call.getString("name", "");
         try {
-            session.connect(address, name);
+            session.connect(address.trim(), name);
             JSObject result = new JSObject();
             result.put("connecting", true);
-            result.put("address", address);
+            result.put("address", address.trim());
             result.put("name", name);
             call.resolve(result);
         } catch (RuntimeException error) {
@@ -272,11 +280,14 @@ public class DiveComputerPlugin extends Plugin {
         }
         final byte[] checkpoint = fingerprint;
         final int requestedLimit = limit;
+        final boolean omitDivesInResult = Boolean.TRUE.equals(
+            call.getBoolean("omitDivesInResult", false)
+        );
         downloadExecutor.execute(() -> {
             setKeepScreenOn(true);
             try {
                 DiveComputerNative.DownloadResult download =
-                    session.downloadDives(requestedLimit, checkpoint);
+                    session.downloadDives(requestedLimit, checkpoint, omitDivesInResult);
                 JSObject result = new JSObject();
                 result.put("status", download.status);
                 result.put("message", download.message);
@@ -302,7 +313,9 @@ public class DiveComputerPlugin extends Plugin {
                 result.put("logTail", download.logTail);
 
                 JSArray dives = new JSArray();
-                String newestFingerprint = "";
+                String newestFingerprint = download.newestFingerprintHex == null
+                    ? ""
+                    : download.newestFingerprintHex;
                 for (DiveComputerNative.RawDive dive : download.dives) {
                     JSObject item = new JSObject();
                     item.put("size", dive.data.length);
@@ -318,7 +331,7 @@ public class DiveComputerPlugin extends Plugin {
                     dives.put(item);
                 }
                 result.put("dives", dives);
-                result.put("diveCount", download.dives.size());
+                result.put("diveCount", Math.max(download.diveCount, download.dives.size()));
                 result.put("newestFingerprintHex", newestFingerprint);
                 call.resolve(result);
             } catch (RuntimeException error) {
@@ -401,10 +414,17 @@ public class DiveComputerPlugin extends Plugin {
                     new OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
                     writer.write(contents);
                 }
+                values.clear();
+                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                getContext().getContentResolver().update(uri, values, null, null);
+            } catch (Exception error) {
+                try {
+                    getContext().getContentResolver().delete(uri, null, null);
+                } catch (Exception ignored) {
+                    // Best effort cleanup of pending MediaStore entry.
+                }
+                throw error;
             }
-            values.clear();
-            values.put(MediaStore.Downloads.IS_PENDING, 0);
-            getContext().getContentResolver().update(uri, values, null, null);
 
             JSObject result = new JSObject();
             result.put("saved", true);
@@ -521,11 +541,15 @@ public class DiveComputerPlugin extends Plugin {
         JSArray gasmixes = new JSArray();
         for (DiveComputerNative.GasMix mix : parsed.gasmixes) {
             JSObject gas = new JSObject();
-            gas.put("oxygen", mix.oxygen);
-            gas.put("helium", mix.helium);
-            gas.put("nitrogen", mix.nitrogen);
-            gas.put("o2Percent", Math.round(mix.oxygen * 1000.0) / 10.0);
-            gas.put("hePercent", Math.round(mix.helium * 1000.0) / 10.0);
+            putOptionalDouble(gas, "oxygen", mix.oxygen);
+            putOptionalDouble(gas, "helium", mix.helium);
+            putOptionalDouble(gas, "nitrogen", mix.nitrogen);
+            if (Double.isFinite(mix.oxygen)) {
+                gas.put("o2Percent", Math.round(mix.oxygen * 1000.0) / 10.0);
+            }
+            if (Double.isFinite(mix.helium)) {
+                gas.put("hePercent", Math.round(mix.helium * 1000.0) / 10.0);
+            }
             gasmixes.put(gas);
         }
         out.put("gasmixes", gasmixes);
@@ -533,11 +557,11 @@ public class DiveComputerPlugin extends Plugin {
         JSArray tanks = new JSArray();
         for (DiveComputerNative.TankInfo tank : parsed.tanks) {
             JSObject item = new JSObject();
-            item.put("beginPressureBar", tank.beginPressureBar);
-            item.put("endPressureBar", tank.endPressureBar);
+            putOptionalDouble(item, "beginPressureBar", tank.beginPressureBar);
+            putOptionalDouble(item, "endPressureBar", tank.endPressureBar);
             item.put("gasmixIndex", tank.gasmixIndex);
-            item.put("volumeL", tank.volumeL);
-            item.put("workPressureBar", tank.workPressureBar);
+            putOptionalDouble(item, "volumeL", tank.volumeL);
+            putOptionalDouble(item, "workPressureBar", tank.workPressureBar);
             item.put("volumeType", tank.volumeType);
             item.put("usage", tankUsageName(tank.usage));
             tanks.put(item);
@@ -548,11 +572,11 @@ public class DiveComputerPlugin extends Plugin {
         for (DiveComputerNative.ProfilePoint point : parsed.profile) {
             JSObject item = new JSObject();
             item.put("timeMs", point.timeMs);
-            item.put("depthM", point.depthM);
+            putOptionalDouble(item, "depthM", point.depthM);
             putOptionalDouble(item, "temperatureC", point.temperatureC);
             JSArray pressures = new JSArray();
             for (double pressure : point.pressuresBar) {
-                pressures.put(Double.isNaN(pressure) ? JSONObject.NULL : pressure);
+                pressures.put(!Double.isFinite(pressure) ? JSONObject.NULL : pressure);
             }
             item.put("pressuresBar", pressures);
             profile.put(item);
@@ -562,7 +586,7 @@ public class DiveComputerPlugin extends Plugin {
     }
 
     private static void putOptionalDouble(JSObject target, String key, double value) {
-        if (!Double.isNaN(value)) {
+        if (Double.isFinite(value)) {
             target.put(key, value);
         }
     }
@@ -589,5 +613,15 @@ public class DiveComputerPlugin extends Plugin {
         result.put("cancelled", cancelled);
         result.put("captureActive", session.isCaptureActive());
         call.resolve(result);
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (session != null) {
+            session.setListener(null);
+            session.cancel();
+        }
+        downloadExecutor.shutdownNow();
+        super.handleOnDestroy();
     }
 }

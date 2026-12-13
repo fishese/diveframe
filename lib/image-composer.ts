@@ -10,6 +10,7 @@ import {
 } from "./composer-stats";
 import { formattedCoordinates, type Dive } from "./dive-model";
 import { translate } from "./i18n";
+import { parseSourceDateTime } from "./dive-time-provenance";
 import { getTemplate } from "./templates";
 
 export async function loadPhoto(blob: Blob) {
@@ -314,20 +315,47 @@ function drawPhoto(
 
 function formatDateTime(dive: Dive, settings: ComposerSettings) {
   if (!dive.startDateTime || (!settings.visibleFields.date && !settings.visibleFields.startTime)) return null;
-  const date = new Date(dive.startDateTime.replace(" ", "T"));
-  if (Number.isNaN(date.getTime())) return dive.startDateTime;
+  const parsed = parseSourceDateTime(dive.startDateTime);
+  let clock: string | null = null;
+  if (parsed) {
+    if (!parsed.utc) {
+      clock = parsed.local;
+    } else {
+      const instant = new Date(parsed.utc);
+      if (Number.isFinite(instant.getTime())) {
+        const two = (n: number) => String(n).padStart(2, "0");
+        const day = `${String(instant.getFullYear()).padStart(4, "0")}-${two(instant.getMonth() + 1)}-${two(instant.getDate())}`;
+        clock = `${day}T${two(instant.getHours())}:${two(instant.getMinutes())}:${two(instant.getSeconds())}`;
+      }
+    }
+  }
+  if (!clock) {
+    const fallback = new Date(dive.startDateTime.replace(" ", "T"));
+    if (Number.isNaN(fallback.getTime())) return dive.startDateTime;
+    const two = (n: number) => String(n).padStart(2, "0");
+    clock = `${String(fallback.getFullYear()).padStart(4, "0")}-${two(fallback.getMonth() + 1)}-${two(fallback.getDate())}T${two(fallback.getHours())}:${two(fallback.getMinutes())}:${two(fallback.getSeconds())}`;
+  }
+
+  const utcWallDate = new Date(clock.length === 10 ? `${clock}T00:00:00Z` : `${clock}Z`);
+  if (Number.isNaN(utcWallDate.getTime())) return dive.startDateTime;
+
+  const locale = settings.language === "zh-Hant" ? "zh-HK" : settings.language === "ja" ? "ja-JP" : "en";
   const parts: string[] = [];
   if (settings.visibleFields.date) {
     parts.push(settings.dateFormat === "iso"
-      ? date.toISOString().slice(0, 10)
-      : new Intl.DateTimeFormat(settings.language === "zh-Hant" ? "zh-HK" : settings.language === "ja" ? "ja-JP" : "en", {
+      ? clock.slice(0, 10)
+      : new Intl.DateTimeFormat(locale, {
+        timeZone: "UTC",
         dateStyle: settings.dateFormat === "medium" ? "medium" : "short",
-      }).format(date));
+      }).format(utcWallDate));
   }
   if (settings.visibleFields.startTime) {
-    parts.push(new Intl.DateTimeFormat(settings.language === "zh-Hant" ? "zh-HK" : settings.language === "ja" ? "ja-JP" : "en", {
-      hour: "numeric", minute: "2-digit", hour12: settings.hourCycle === "12",
-    }).format(date));
+    parts.push(new Intl.DateTimeFormat(locale, {
+      timeZone: "UTC",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: settings.hourCycle === "12",
+    }).format(utcWallDate));
   }
   return parts.join(" · ");
 }

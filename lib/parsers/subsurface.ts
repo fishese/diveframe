@@ -103,7 +103,10 @@ export function readSubsurfaceLog(xmlText: string): LocalImportedDive[] {
       categorySource: category.source,
       maxDepthM:
         maximumDepth ??
-        (samples.length ? Math.max(...samples.map((sample) => sample.depthM)) : null),
+        samples.reduce<number | null>(
+          (max, sample) => (max === null || sample.depthM > max ? sample.depthM : max),
+          null,
+        ),
       waterTemperatureC:
         waterTemperature ??
         samples.find((sample) => sample.temperatureC !== undefined)?.temperatureC ??

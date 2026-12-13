@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAppBackHandler } from "@/app/AppBackProvider";
+import { useConfirmDialog } from "./ConfirmDialog";
+import { useDialogA11y } from "./useDialogA11y";
 import type { AppTranslate } from "@/lib/app-i18n";
 import {
   BLE_LAST_N_DEFAULT,
@@ -52,6 +54,7 @@ type Phase =
 export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [status, setStatus] = useState<ReactNode>(null);
+  const [summary, setSummary] = useState<ReactNode>(null);
   const [devices, setDevices] = useState<DeviceRow[]>([]);
   const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
   const [connectedName, setConnectedName] = useState("");
@@ -69,10 +72,20 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
   const [lastNText, setLastNText] = useState(String(BLE_LAST_N_DEFAULT));
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [capturedCount, setCapturedCount] = useState(0);
+  const [downloadProgress, setDownloadProgress] = useState<{
+    current: number;
+    maximum: number;
+  } | null>(null);
   const [libdivecomputerVersion, setLibdivecomputerVersion] = useState<string>();
   const [libdivecomputerCommit, setLibdivecomputerCommit] = useState<string>();
   const listenersRef = useRef<Array<{ remove: () => Promise<void> }>>([]);
   const translateRef = useRef(t);
+  const phaseRef = useRef<Phase>("idle");
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const { confirm, confirmDialog, confirmOpen } = useConfirmDialog(t);
   const parsedLastN = Number.parseInt(lastNText, 10);
   const lastN = Number.isNaN(parsedLastN)
     ? BLE_LAST_N_DEFAULT
@@ -128,6 +141,12 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
         pendingListeners.push(await diveComputerCapability.addListener("diveCaptured", () => {
           setCapturedCount((count) => count + 1);
         }));
+        pendingListeners.push(await diveComputerCapability.addListener("scanStopped", (event) => {
+          setPhase((current) => (current === "scanning" ? "idle" : current));
+          if (event.reason === "timeout") {
+            setStatus((current) => current || translateRef.current("bleImportScanTimeout"));
+          }
+        }));
         pendingListeners.push(await diveComputerCapability.addListener("transportReady", (event) => {
           setConnectedName((current) => event.name || current);
           setPhase("ready");
@@ -139,6 +158,19 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
               ? current
               : "idle",
           );
+        }));
+        pendingListeners.push(await diveComputerCapability.addListener("transportError", (event) => {
+          const activePhase = phaseRef.current;
+          if (activePhase === "done" || activePhase === "idle") {
+            return;
+          }
+          setStatus(event.message || translateRef.current("bleImportError"));
+          setPhase((current) =>
+            current === "connecting" || current === "scanning" ? "idle" : current,
+          );
+        }));
+        pendingListeners.push(await diveComputerCapability.addListener("downloadProgress", (event) => {
+          setDownloadProgress({ current: event.current, maximum: event.maximum });
         }));
         if (cancelled) {
           await Promise.allSettled(
@@ -262,11 +294,66 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
     }
   }
 
+  async function waitForTransportReady(): Promise<{ name?: string }> {
+    const initial = await diveComputerCapability.getCapabilities().catch(() => null);
+    if (initial?.transportReady) return {};
+    if (initial && initial.phase === "idle") {
+      throw new Error(t("bleImportError"));
+    }
+
+    const tempListeners: Array<{ remove: () => Promise<void> }> = [];
+    try {
+      return await new Promise<{ name?: string }>((resolve, reject) => {
+        let settled = false;
+        const finish = (fn: () => void) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timeoutId);
+          fn();
+        };
+        const timeoutId = window.setTimeout(() => {
+          finish(() => reject(new Error(t("bleImportError"))));
+        }, 30000);
+
+        void (async () => {
+          try {
+            tempListeners.push(
+              await diveComputerCapability.addListener("transportReady", (event) => {
+                finish(() => resolve({ name: event.name }));
+              }),
+            );
+            tempListeners.push(
+              await diveComputerCapability.addListener("transportError", (event) => {
+                finish(() => reject(new Error(event.message || t("bleImportError"))));
+              }),
+            );
+            tempListeners.push(
+              await diveComputerCapability.addListener("transportClosed", () => {
+                finish(() => reject(new Error(t("bleImportError"))));
+              }),
+            );
+            const caps = await diveComputerCapability.getCapabilities().catch(() => null);
+            if (caps?.transportReady) {
+              finish(() => resolve({}));
+            } else if (caps && caps.phase === "idle") {
+              finish(() => reject(new Error(t("bleImportError"))));
+            }
+          } catch (err) {
+            finish(() => reject(err));
+          }
+        })();
+      });
+    } finally {
+      await Promise.allSettled(tempListeners.map((listener) => listener.remove()));
+    }
+  }
+
   async function connectSelected() {
     if (!selectedAddress) return;
     const device = devices.find((row) => row.address === selectedAddress);
     setPhase("connecting");
     setStatus("");
+    setSummary(null);
     try {
       await diveComputerCapability.stopScan().catch(() => undefined);
       await releaseNativeSession();
@@ -274,7 +361,8 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
         address: selectedAddress,
         name: device?.name,
       });
-      const name = result.name || device?.name || selectedAddress;
+      const readyEvent = await waitForTransportReady();
+      const name = readyEvent.name || result.name || device?.name || selectedAddress;
       setConnectedName(name);
       setConnectedProduct(name);
       setPhase("ready");
@@ -293,7 +381,9 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
 
   async function startDownload(intent: BleSyncIntent) {
     setStatus("");
+    setSummary(null);
     setCapturedCount(0);
+    setDownloadProgress(null);
     setPhase("downloading");
     try {
       const result = await runBleImportSession({
@@ -324,20 +414,28 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
         result.failedParseCount > 0
           ? t("bleImportFailedParse", { count: result.failedParseCount })
           : "";
+      const alreadyPresentHint =
+        result.alreadyPresentCount > 0
+          ? t("bleImportAlreadyPresentHint")
+          : "";
       const detail =
         result.newCount > 0 ? formatBleImportDetail(t, result) : null;
 
       if (result.cancelled) {
-        setPhase("ready");
+        const caps = await diveComputerCapability
+          .getCapabilities()
+          .catch(() => null);
+        setPhase(caps?.transportReady ? "ready" : "idle");
         if (result.newCount > 0 || result.alreadyPresentCount > 0) {
           await onImported();
-          setStatus(
+          setSummary(
             <>
               {t("bleImportCancelledSaved", {
                 newCount: result.newCount,
                 alreadyPresent: result.alreadyPresentCount,
                 failed,
               })}
+              {alreadyPresentHint}
               {detail}
             </>,
           );
@@ -351,7 +449,7 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
         await onImported();
       }
       setPhase("done");
-      setStatus(
+      setSummary(
         result.received === 0 && result.newCount === 0
           ? t("bleImportNothingNew")
           : (
@@ -362,6 +460,7 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
                   alreadyPresent: result.alreadyPresentCount,
                   failed,
                 })}
+                {alreadyPresentHint}
                 {detail}
               </>
             ),
@@ -374,6 +473,8 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
         .catch(() => null);
       setPhase(caps?.transportReady ? "ready" : "idle");
       setStatus(error instanceof Error ? error.message : t("bleImportError"));
+    } finally {
+      setDownloadProgress(null);
     }
   }
 
@@ -385,7 +486,7 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
   }
 
   function confirmStopDownload() {
-    return window.confirm(t("bleImportCancelConfirm"));
+    return confirm({ message: t("bleImportCancelConfirm"), tone: "danger" });
   }
 
   async function stopDownload() {
@@ -415,6 +516,15 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
     void requestClose();
     return true;
   }, true);
+
+  useDialogA11y({
+    open: true,
+    dialogRef,
+    canClose: phase !== "saving" && !confirmOpen,
+    onClose: () => {
+      void requestClose();
+    },
+  });
 
   async function resetCheckpoint() {
     const product = connectedProduct || connectedName;
@@ -524,20 +634,23 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
   );
 
   return (
-    <div
-      className="ble-import-backdrop"
-      role="presentation"
-      onClick={() => {
-        void requestClose();
-      }}
-    >
+    <>
       <div
-        className="ble-import-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="ble-import-title"
-        onClick={(event) => event.stopPropagation()}
+        className="ble-import-backdrop"
+        role="presentation"
+        onClick={() => {
+          void requestClose();
+        }}
       >
+        <div
+          ref={dialogRef}
+          className="ble-import-panel"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ble-import-title"
+          tabIndex={-1}
+          onClick={(event) => event.stopPropagation()}
+        >
         <header className="ble-import-header">
           <div>
             <p className="eyebrow">
@@ -713,15 +826,32 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
           ) : null}
 
           {phase === "downloading" ? (
-            <p className="ble-progress" role="status">
-              <LoaderCircle size={15} className="spin" />
-              {t("bleImportDownloading", { count: capturedCount })}
-            </p>
+            <div className="ble-progress-wrap" role="status">
+              <p className="ble-progress">
+                <LoaderCircle size={15} className="spin" />
+                {t("bleImportDownloading", { count: capturedCount })}
+              </p>
+              {downloadProgress && downloadProgress.maximum > 0 ? (
+                <progress
+                  className="ble-progress-bar"
+                  max={downloadProgress.maximum}
+                  value={Math.min(
+                    downloadProgress.maximum,
+                    Math.max(0, downloadProgress.current),
+                  )}
+                />
+              ) : null}
+            </div>
           ) : null}
           {phase === "saving" ? (
             <p className="ble-progress" role="status">
               <LoaderCircle size={15} className="spin" />
               {t("bleImportSaving")}
+            </p>
+          ) : null}
+          {summary ? (
+            <p className="ble-summary" role="status">
+              {summary}
             </p>
           ) : null}
           {status ? (
@@ -730,8 +860,10 @@ export function BleImportPanel({ t, onClose, onImported }: BleImportPanelProps) 
             </p>
           ) : null}
         </div>
+        </div>
       </div>
-    </div>
+      {confirmDialog}
+    </>
   );
 }
 

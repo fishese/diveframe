@@ -76,6 +76,49 @@ export function getOverlayFont(id: OverlayFontId | null | undefined) {
   return OVERLAY_FONTS.find((font) => font.id === id) ?? OVERLAY_FONTS[0];
 }
 
+const OVERLAY_FONTS_HREF = "/overlay-fonts.css";
+let overlayFontStylesheetPromise: Promise<void> | null = null;
+
+export function ensureOverlayFontStylesheet(): Promise<void> {
+  if (typeof document === "undefined") {
+    return Promise.resolve();
+  }
+  const existing = document.querySelector<HTMLLinkElement>(
+    'link[data-overlay-fonts="1"]',
+  );
+  if (existing?.sheet) {
+    return Promise.resolve();
+  }
+  if (overlayFontStylesheetPromise) {
+    return overlayFontStylesheetPromise;
+  }
+  overlayFontStylesheetPromise = new Promise<void>((resolve) => {
+    const link = existing ?? document.createElement("link");
+    if (!existing) {
+      link.rel = "stylesheet";
+      link.href = OVERLAY_FONTS_HREF;
+      link.dataset.overlayFonts = "1";
+    }
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, 5000);
+    link.addEventListener("load", finish, { once: true });
+    link.addEventListener("error", finish, { once: true });
+    if (!existing) {
+      document.head.appendChild(link);
+    }
+    if (link.sheet) {
+      finish();
+    }
+  });
+  return overlayFontStylesheetPromise;
+}
+
 export async function ensureOverlayFont(
   id: OverlayFontId | null | undefined,
 ) {
@@ -83,6 +126,7 @@ export async function ensureOverlayFont(
   if (font.id === "system" || typeof document === "undefined" || !document.fonts) {
     return;
   }
+  await ensureOverlayFontStylesheet();
   try {
     await Promise.all(
       [400, 500, 600, 700].map((weight) =>

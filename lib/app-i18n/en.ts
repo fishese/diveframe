@@ -345,6 +345,7 @@ export const en = {
   noDiveNotes: "No notes for this dive yet.",
   editDiveDetails: "Edit",
   cancel: "Cancel",
+  confirm: "Confirm",
   saveChanges: "Save changes",
   localDetailsHint: "Buddy, notes, tank size, and dive site names are saved in the browser and can be exported to Subsurface.",
   savingDiveDetails: "Saving buddy and notes…",
@@ -790,6 +791,7 @@ export const en = {
   bleImportSummary: "Received {received}. Saved {newCount} new, {alreadyPresent} already present{failed}.",
   bleImportNewDivesLabel: "new dives",
   bleImportSummaryFindHint: ". Find them in the logbook by date if you need to delete a mistaken import.",
+  bleImportAlreadyPresentHint: " Existing dives were matched and kept without duplicates.",
   bleImportDateRange: "{earliest} - {latest}",
   bleImportDateSingle: "{date}",
   bleImportFailedParse: ", {count} failed to parse",
@@ -799,6 +801,7 @@ export const en = {
   bleImportResetCheckpoint: "Reset sync checkpoint",
   bleImportResetCheckpointDone: "Sync checkpoint cleared. History downloads will not skip older dives via fingerprint until you sync again.",
   bleImportError: "Bluetooth download failed.",
+  bleImportScanTimeout: "Scan timed out without finding a computer. Put it in transfer mode and scan again.",
   bleImportRssi: "{rssi} dBm",
 
   diveMemosEyebrow: "Before you import",

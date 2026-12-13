@@ -2,6 +2,7 @@ package cc.fishese.divelog;
 
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -19,6 +20,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private static final int DEFAULT_TEXT_ZOOM_PERCENT = 100;
+    private static final int MAX_TEXT_ZOOM_PERCENT = 130;
     private static final String LOCAL_ORIGIN = "https://localhost";
     private static final String HANDLE_BACK_JS =
         "(function(){try{"
@@ -41,7 +43,7 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             webView.addJavascriptInterface(new DiveFrameJsBridge(), "DiveFrameNative");
-            webView.getSettings().setTextZoom(DEFAULT_TEXT_ZOOM_PERCENT);
+            applyBoundedTextZoom(webView);
             ViewCompat.setOnApplyWindowInsetsListener(webView, (view, windowInsets) -> {
                 applySafeAreaCssVariables(webView, windowInsets);
                 return windowInsets;
@@ -60,6 +62,24 @@ public class MainActivity extends BridgeActivity {
                 handleAppBack();
             }
         });
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            applyBoundedTextZoom(getBridge().getWebView());
+        }
+    }
+
+    private void applyBoundedTextZoom(WebView webView) {
+        float scale = getResources().getConfiguration().fontScale;
+        int zoom = Math.round(scale * DEFAULT_TEXT_ZOOM_PERCENT);
+        int bounded = Math.max(
+            DEFAULT_TEXT_ZOOM_PERCENT,
+            Math.min(MAX_TEXT_ZOOM_PERCENT, zoom)
+        );
+        webView.getSettings().setTextZoom(bounded);
     }
 
     @Override
@@ -88,11 +108,18 @@ public class MainActivity extends BridgeActivity {
         }
         String target = url.toString();
         WebView webView = getBridge().getWebView();
+        final String beforeUrl = webView.getUrl();
         // Capacitor may already be loading "/"; navigate after the bridge is up.
         webView.post(() -> webView.loadUrl(target));
         webView.postDelayed(() -> {
             String current = webView.getUrl();
-            if (current == null || !current.startsWith(target.split("\\?", 2)[0])) {
+            String baseTarget = target.split("\\?", 2)[0];
+            boolean alreadyAtTarget = current != null && current.startsWith(baseTarget);
+            boolean stillAtLaunch = current == null
+                || current.equals(beforeUrl)
+                || current.equals(LOCAL_ORIGIN + "/")
+                || current.equals(LOCAL_ORIGIN + "/index.html");
+            if (!alreadyAtTarget && stillAtLaunch) {
                 webView.loadUrl(target);
             }
         }, 350);

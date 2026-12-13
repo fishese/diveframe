@@ -35,6 +35,30 @@ test("native assets are preserved after failed, interrupted, or unspawnable buil
   }
 });
 
+test("native asset copy excludes web-only og.png while preserving app assets", async () => {
+  const source = (await readFile("scripts/build-native-web.mjs", "utf8"))
+    .replace(/^import .*;\r?\n/gm, "")
+    .replace("import.meta.dirname", '"scripts"');
+  let capturedFilter = null;
+  const context = {
+    resolve,
+    spawnSync: () => ({ status: 0 }),
+    existsSync: () => true,
+    readFileSync: () => "<html>DiveFrame</html>",
+    rmSync() {},
+    mkdirSync() {},
+    cpSync: (_src, _dst, options) => {
+      capturedFilter = options?.filter ?? null;
+    },
+    console: { error() {}, log() {} },
+    process: { env: {}, execPath: "node", platform: "linux", exit() {} },
+  };
+  vm.runInNewContext(source, context);
+  assert.equal(typeof capturedFilter, "function");
+  assert.equal(capturedFilter(resolve("dist", "client", "og.png")), false);
+  assert.equal(capturedFilter(resolve("dist", "client", "index.html")), true);
+});
+
 const files = {
   capacitor: new URL("../capacitor.config.ts", import.meta.url),
   cmake: new URL(
@@ -244,6 +268,13 @@ test("BLE permissions, scan, cancel, and classic GATT transport are wired", asyn
     gatt,
     /27b7570b-359e-45a3-91bb-cf7e70049bd2/,
   );
+  assert.match(gatt, /boolean requestConnectionPriority\(int connectionPriority\)/);
+  const session = await readFile(
+    new URL("../android/app/src/main/java/cc/fishese/divelog/DiveComputerSession.java", import.meta.url),
+    "utf8",
+  );
+  assert.match(session, /CONNECTION_PRIORITY_HIGH/);
+  assert.match(session, /CONNECTION_PRIORITY_BALANCED/);
 
   assert.match(capability, /requestPermissions/);
   assert.match(capability, /startScan/);
@@ -413,6 +444,9 @@ test("download path uses dc_custom_open and does not claim persistence", async (
   assert.match(nativeC, /tank\.usage/);
   assert.match(nativeC, /DC_TRANSPORT_BLE/);
   assert.match(javaPlugin, /persisted\",\s*false|put\("persisted", false\)/);
+  assert.match(javaPlugin, /handleOnDestroy/);
+  assert.match(javaPlugin, /omitDivesInResult/);
+  assert.match(nativeC, /dc_iostream_close\(iostream\)/);
   assert.match(javaPlugin, /downloadProgress/);
   assert.match(javaPlugin, /diveCaptured/);
   assert.match(javaPlugin, /parsedToJson|put\("parsed"/);
@@ -519,6 +553,9 @@ test("BLE temperature samples survive the native bridge contract", async () => {
     ]);
 
   assert.match(nativeC, /value->temperature/);
+  assert.match(nativeC, /state->callback_error = DC_STATUS_NOMEMORY/);
+  assert.match(nativeC, /state->callback_error = DC_STATUS_IO/);
+  assert.match(nativeC, /state\.callback_error != DC_STATUS_SUCCESS/);
   assert.match(nativeJava, /void addProfilePoint\(int timeMs, double depthM, double temperatureC\)/);
   assert.match(nativeJava, /final double temperatureC/);
   assert.match(javaPlugin, /"temperatureC", point\.temperatureC/);
@@ -552,7 +589,8 @@ test("exports are written natively because the WebView drops blob downloads", as
   assert.match(plugin, /Intent\.ACTION_SEND/);
   assert.match(mainActivity, /registerPlugin\(FileExportPlugin\.class\)/);
   assert.match(mainActivity, /DEFAULT_TEXT_ZOOM_PERCENT = 100/);
-  assert.match(mainActivity, /setTextZoom\(DEFAULT_TEXT_ZOOM_PERCENT\)/);
+  assert.match(mainActivity, /MAX_TEXT_ZOOM_PERCENT = 130/);
+  assert.match(mainActivity, /setTextZoom\(bounded\)/);
 
   assert.match(helper, /Capacitor\.isPluginAvailable\("FileExport"\)/);
   assert.match(helper, /blob\.slice\(offset/);

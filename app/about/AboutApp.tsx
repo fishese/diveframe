@@ -13,6 +13,7 @@ import {
 import { useState } from "react";
 import { useAppBackParent } from "../AppBackProvider";
 import { useAppI18n } from "../AppI18nProvider";
+import { useAppRouteHref } from "../AppRouteProvider";
 import { AppTopbar } from "../components/AppTopbar";
 
 /** Assembled in the browser so the raw address is not in the initial HTML. */
@@ -22,6 +23,7 @@ function contactEmail() {
 
 export function AboutApp() {
   const { t } = useAppI18n();
+  const appRouteHref = useAppRouteHref();
   useAppBackParent("/");
 
   return (
@@ -130,7 +132,7 @@ export function AboutApp() {
           <Link href="/" className="button button-primary">
             <Waves size={17} /> {t("openLogbook")}
           </Link>
-          <Link href="/settings" className="button button-secondary">
+          <Link href={appRouteHref("/settings")} className="button button-secondary">
             <Download size={17} /> {t("openBackupTools")}
           </Link>
         </div>

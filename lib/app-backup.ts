@@ -1,14 +1,13 @@
-import {
-  exportLocalBackupSnapshot,
-  importLocalBackupSnapshot,
-  type BackupImportMode,
-  type DiveMemo,
-  type LocalAttachment,
-  type LocalBackground,
-  type LocalBackupSnapshot,
-  type LocalBrandingAsset,
-  type LocalDeviceCheckpoint,
-  type LocalRawDiveRecord,
+import * as indexedDb from "./indexed-db";
+import type {
+  BackupImportMode,
+  DiveMemo,
+  LocalAttachment,
+  LocalBackground,
+  LocalBackupSnapshot,
+  LocalBrandingAsset,
+  LocalDeviceCheckpoint,
+  LocalRawDiveRecord,
 } from "./indexed-db";
 import {
   BackupPasswordRequiredError,
@@ -102,7 +101,7 @@ export type PreparedAppBackup = {
 };
 
 export async function createLocalAppBackup(password?: string) {
-  const snapshot = await exportLocalBackupSnapshot();
+  const snapshot = await indexedDb.exportLocalBackupSnapshot();
   const unsigned = {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -113,17 +112,20 @@ export async function createLocalAppBackup(password?: string) {
       siteContributions: snapshot.siteContributions,
       composerSettings: snapshot.composerSettings,
       composerPresets: snapshot.composerPresets,
-      attachments: await Promise.all(snapshot.attachments.map(encodeBlobRecord)),
-      backgrounds: await Promise.all(snapshot.backgrounds.map(encodeBlobRecord)),
-      brandingAssets: await Promise.all(
-        snapshot.brandingAssets.map(encodeBlobRecord),
+      attachments: await mapSequential(snapshot.attachments, encodeBlobRecord),
+      backgrounds: await mapSequential(snapshot.backgrounds, encodeBlobRecord),
+      brandingAssets: await mapSequential(
+        snapshot.brandingAssets,
+        encodeBlobRecord,
       ),
       appPreferences: snapshot.appPreferences,
-      rawDiveRecords: await Promise.all(
-        snapshot.rawDiveRecords.map(encodeRawDiveRecord),
+      rawDiveRecords: await mapSequential(
+        snapshot.rawDiveRecords,
+        encodeRawDiveRecord,
       ),
-      deviceCheckpoints: await Promise.all(
-        snapshot.deviceCheckpoints.map(encodeDeviceCheckpoint),
+      deviceCheckpoints: await mapSequential(
+        snapshot.deviceCheckpoints,
+        encodeDeviceCheckpoint,
       ),
       trips: snapshot.trips,
       supplementaryCatalog: snapshot.supplementaryCatalog,
@@ -184,8 +186,11 @@ export async function previewLocalAppBackup(
   const integrity = await verifyIntegrity(document);
   const snapshot = await decodeSnapshot(document);
   validateSnapshotReferences(snapshot);
-  const local = await exportLocalBackupSnapshot();
-  const stores = compareSnapshots(local, snapshot);
+  const localKeySets =
+    typeof indexedDb.exportLocalBackupKeySets === "function"
+      ? await indexedDb.exportLocalBackupKeySets()
+      : keySetsFromSnapshot(await indexedDb.exportLocalBackupSnapshot());
+  const stores = compareSnapshots(localKeySets, snapshot);
   return {
     fileName: file.name,
     exportedAt: document.exportedAt,
@@ -208,7 +213,7 @@ export async function restorePreparedAppBackup(
   backup: PreparedAppBackup,
   mode: BackupImportMode,
 ) {
-  const imported = await importLocalBackupSnapshot(backup.snapshot, mode);
+  const imported = await indexedDb.importLocalBackupSnapshot(backup.snapshot, mode);
   const added = Object.values(backup.stores).reduce(
     (total, store) => total + store.newRecords,
     0,
@@ -237,21 +242,26 @@ async function decodeSnapshot(document: BackupDocument): Promise<LocalBackupSnap
     siteContributions: document.stores.siteContributions,
     composerSettings: document.stores.composerSettings,
     composerPresets: document.stores.composerPresets ?? [],
-    attachments: await Promise.all(
-      document.stores.attachments.map(decodeBlobRecord),
+    attachments: await mapSequential(
+      document.stores.attachments,
+      decodeBlobRecord,
     ),
-    backgrounds: await Promise.all(
-      document.stores.backgrounds.map(decodeBlobRecord),
+    backgrounds: await mapSequential(
+      document.stores.backgrounds,
+      decodeBlobRecord,
     ),
-    brandingAssets: await Promise.all(
-      document.stores.brandingAssets.map(decodeBlobRecord),
+    brandingAssets: await mapSequential(
+      document.stores.brandingAssets,
+      decodeBlobRecord,
     ),
     appPreferences: document.stores.appPreferences ?? [],
-    rawDiveRecords: await Promise.all(
-      (document.stores.rawDiveRecords ?? []).map(decodeRawDiveRecord),
+    rawDiveRecords: await mapSequential(
+      document.stores.rawDiveRecords ?? [],
+      decodeRawDiveRecord,
     ),
-    deviceCheckpoints: await Promise.all(
-      (document.stores.deviceCheckpoints ?? []).map(decodeDeviceCheckpoint),
+    deviceCheckpoints: await mapSequential(
+      document.stores.deviceCheckpoints ?? [],
+      decodeDeviceCheckpoint,
     ),
     trips: document.stores.trips ?? [],
     supplementaryCatalog: document.stores.supplementaryCatalog ?? [],
@@ -516,16 +526,38 @@ function validateSnapshotReferences(snapshot: LocalBackupSnapshot) {
   }
 }
 
+async function mapSequential<T, R>(
+  items: T[],
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  for (const item of items) {
+    results.push(await fn(item));
+  }
+  return results;
+}
+
+function keySetsFromSnapshot(snapshot: LocalBackupSnapshot) {
+  const result = {} as Record<keyof LocalBackupSnapshot, Set<string>>;
+  (Object.keys(snapshot) as Array<keyof LocalBackupSnapshot>).forEach((name) => {
+    const key = name === "sourceRecords" ? "key" : "id";
+    result[name] = new Set(
+      snapshot[name].map(
+        (record) => (record as unknown as Record<string, string>)[key],
+      ),
+    );
+  });
+  return result;
+}
+
 function compareSnapshots(
-  local: LocalBackupSnapshot,
+  localKeySets: Record<keyof LocalBackupSnapshot, Set<string>>,
   incoming: LocalBackupSnapshot,
 ) {
   const result = {} as Record<keyof LocalBackupSnapshot, BackupStorePreview>;
   (Object.keys(incoming) as Array<keyof LocalBackupSnapshot>).forEach((name) => {
     const key = name === "sourceRecords" ? "key" : "id";
-    const localKeys = new Set(
-      local[name].map((record) => (record as unknown as Record<string, string>)[key]),
-    );
+    const localKeys = localKeySets[name];
     const incomingKeys = new Set(
       incoming[name].map(
         (record) => (record as unknown as Record<string, string>)[key],

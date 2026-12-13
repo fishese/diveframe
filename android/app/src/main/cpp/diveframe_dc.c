@@ -16,28 +16,65 @@
 #include <libdivecomputer/parser.h>
 #include <libdivecomputer/version.h>
 
-#define PROFILE_CAPTURE_MAX 2048
-#define PROFILE_OUTPUT_MAX PROFILE_CAPTURE_MAX
+#define PROFILE_INITIAL_CAPACITY 2048
+#define PROFILE_CAPTURE_MAX 65536
+#define PROFILE_OUTPUT_MAX 2048
 #define PROFILE_TANK_MAX 8
+
+typedef struct {
+    jmethodID ctor;
+    jmethodID set_status;
+    jmethodID set_datetime;
+    jmethodID set_datetime_timezone;
+    jmethodID set_divetime;
+    jmethodID set_maxdepth;
+    jmethodID set_avgdepth;
+    jmethodID set_tmin;
+    jmethodID set_tmax;
+    jmethodID set_tsurf;
+    jmethodID set_atm;
+    jmethodID set_mode;
+    jmethodID set_salinity;
+    jmethodID set_decomodel;
+    jmethodID set_samples;
+    jmethodID add_gas;
+    jmethodID add_tank;
+    jmethodID add_profile;
+    jmethodID add_profile_pressure;
+    jmethodID set_entry_location;
+    jmethodID set_exit_location;
+} parsed_methods_t;
 
 typedef struct {
     JNIEnv *env;
     jobject collector;
+    jclass native_class;
+    jmethodID is_cancel_requested;
     jmethodID on_devinfo;
     jmethodID on_dive;
     jmethodID on_progress;
     unsigned int dive_limit;
     unsigned int dive_count;
     int cancelled;
+    dc_status_t callback_error;
     dc_context_t *context;
     dc_descriptor_t *descriptor;
     dc_device_t *device;
     jclass parsed_class;
+    const parsed_methods_t *parsed_methods;
 } download_state_t;
 
 typedef struct {
     JNIEnv *env;
     jclass native_class;
+    jmethodID ble_set_timeout;
+    jmethodID ble_poll;
+    jmethodID ble_read;
+    jmethodID ble_write;
+    jmethodID ble_get_name;
+    jmethodID ble_purge;
+    jmethodID ble_sleep;
+    jmethodID ble_close;
 } ble_bridge_t;
 
 static JavaVM *g_jvm = NULL;
@@ -52,7 +89,8 @@ parse_dive(
     dc_device_t *device,
     const unsigned char *data,
     size_t size,
-    jclass parsed_class);
+    jclass parsed_class,
+    const parsed_methods_t *methods);
 
 #define LOG_TAG "DiveFrameDC"
 #define LOG_TAIL_LINES 24
@@ -92,6 +130,16 @@ log_tail_join(char *buffer, size_t size)
         strncat(buffer, g_log_tail[slot], size - strlen(buffer) - 1);
         strncat(buffer, "\n", size - strlen(buffer) - 1);
     }
+}
+
+static int
+clear_jni_exception(JNIEnv *env)
+{
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        return 1;
+    }
+    return 0;
 }
 
 static void
@@ -148,47 +196,52 @@ static dc_status_t
 ble_set_timeout(void *userdata, int timeout)
 {
     ble_bridge_t bridge = bridge_from_userdata(userdata);
-    jmethodID method = (*bridge.env)->GetStaticMethodID(
-        bridge.env, bridge.native_class, "bleSetTimeout", "(I)I");
-    if (method == NULL) {
+    if (bridge.ble_set_timeout == NULL) {
         return DC_STATUS_IO;
     }
-    return status_from_java(
-        (*bridge.env)->CallStaticIntMethod(
-            bridge.env, bridge.native_class, method, timeout));
+    jint result = (*bridge.env)->CallStaticIntMethod(
+        bridge.env, bridge.native_class, bridge.ble_set_timeout, timeout);
+    if (clear_jni_exception(bridge.env)) {
+        return DC_STATUS_IO;
+    }
+    return status_from_java(result);
 }
 
 static dc_status_t
 ble_poll(void *userdata, int timeout)
 {
     ble_bridge_t bridge = bridge_from_userdata(userdata);
-    jmethodID method = (*bridge.env)->GetStaticMethodID(
-        bridge.env, bridge.native_class, "blePoll", "(I)I");
-    if (method == NULL) {
+    if (bridge.ble_poll == NULL) {
         return DC_STATUS_IO;
     }
-    return status_from_java(
-        (*bridge.env)->CallStaticIntMethod(
-            bridge.env, bridge.native_class, method, timeout));
+    jint result = (*bridge.env)->CallStaticIntMethod(
+        bridge.env, bridge.native_class, bridge.ble_poll, timeout);
+    if (clear_jni_exception(bridge.env)) {
+        return DC_STATUS_IO;
+    }
+    return status_from_java(result);
 }
 
 static dc_status_t
 ble_read(void *userdata, void *data, size_t size, size_t *actual)
 {
     ble_bridge_t bridge = bridge_from_userdata(userdata);
-    jmethodID method = (*bridge.env)->GetStaticMethodID(
-        bridge.env, bridge.native_class, "bleRead", "([B)I");
-    if (method == NULL || data == NULL || size == 0) {
+    if (bridge.ble_read == NULL || data == NULL || size == 0) {
         return DC_STATUS_IO;
     }
 
     jbyteArray buffer = (*bridge.env)->NewByteArray(bridge.env, (jsize) size);
     if (buffer == NULL) {
+        clear_jni_exception(bridge.env);
         return DC_STATUS_NOMEMORY;
     }
 
     jint result = (*bridge.env)->CallStaticIntMethod(
-        bridge.env, bridge.native_class, method, buffer);
+        bridge.env, bridge.native_class, bridge.ble_read, buffer);
+    if (clear_jni_exception(bridge.env)) {
+        (*bridge.env)->DeleteLocalRef(bridge.env, buffer);
+        return DC_STATUS_IO;
+    }
     if (result < 0) {
         (*bridge.env)->DeleteLocalRef(bridge.env, buffer);
         return status_from_java(result);
@@ -201,6 +254,9 @@ ble_read(void *userdata, void *data, size_t size, size_t *actual)
     (*bridge.env)->GetByteArrayRegion(
         bridge.env, buffer, 0, copied, (jbyte *) data);
     (*bridge.env)->DeleteLocalRef(bridge.env, buffer);
+    if (clear_jni_exception(bridge.env)) {
+        return DC_STATUS_IO;
+    }
     if (actual) {
         *actual = (size_t) copied;
     }
@@ -211,22 +267,24 @@ static dc_status_t
 ble_write(void *userdata, const void *data, size_t size, size_t *actual)
 {
     ble_bridge_t bridge = bridge_from_userdata(userdata);
-    jmethodID method = (*bridge.env)->GetStaticMethodID(
-        bridge.env, bridge.native_class, "bleWrite", "([B)I");
-    if (method == NULL || data == NULL) {
+    if (bridge.ble_write == NULL || data == NULL) {
         return DC_STATUS_IO;
     }
 
     jbyteArray buffer = (*bridge.env)->NewByteArray(bridge.env, (jsize) size);
     if (buffer == NULL) {
+        clear_jni_exception(bridge.env);
         return DC_STATUS_NOMEMORY;
     }
     (*bridge.env)->SetByteArrayRegion(
         bridge.env, buffer, 0, (jsize) size, (const jbyte *) data);
 
     jint result = (*bridge.env)->CallStaticIntMethod(
-        bridge.env, bridge.native_class, method, buffer);
+        bridge.env, bridge.native_class, bridge.ble_write, buffer);
     (*bridge.env)->DeleteLocalRef(bridge.env, buffer);
+    if (clear_jni_exception(bridge.env)) {
+        return DC_STATUS_IO;
+    }
     if (result < 0) {
         return status_from_java(result);
     }
@@ -247,14 +305,15 @@ ble_ioctl(void *userdata, unsigned int request, void *data, size_t size)
     }
 
     ble_bridge_t bridge = bridge_from_userdata(userdata);
-    jmethodID method = (*bridge.env)->GetStaticMethodID(
-        bridge.env, bridge.native_class, "bleGetName", "()Ljava/lang/String;");
-    if (method == NULL) {
+    if (bridge.ble_get_name == NULL) {
         return DC_STATUS_IO;
     }
 
     jstring name = (jstring) (*bridge.env)->CallStaticObjectMethod(
-        bridge.env, bridge.native_class, method);
+        bridge.env, bridge.native_class, bridge.ble_get_name);
+    if (clear_jni_exception(bridge.env)) {
+        return DC_STATUS_IO;
+    }
     if (name == NULL) {
         ((char *) data)[0] = '\0';
         return DC_STATUS_SUCCESS;
@@ -263,6 +322,7 @@ ble_ioctl(void *userdata, unsigned int request, void *data, size_t size)
     const char *utf = (*bridge.env)->GetStringUTFChars(bridge.env, name, NULL);
     if (utf == NULL) {
         (*bridge.env)->DeleteLocalRef(bridge.env, name);
+        clear_jni_exception(bridge.env);
         return DC_STATUS_NOMEMORY;
     }
     strncpy((char *) data, utf, size - 1);
@@ -277,60 +337,59 @@ ble_purge(void *userdata, dc_direction_t direction)
 {
     (void) direction;
     ble_bridge_t bridge = bridge_from_userdata(userdata);
-    jmethodID method = (*bridge.env)->GetStaticMethodID(
-        bridge.env, bridge.native_class, "blePurge", "()I");
-    if (method == NULL) {
+    if (bridge.ble_purge == NULL) {
         return DC_STATUS_IO;
     }
-    return status_from_java(
-        (*bridge.env)->CallStaticIntMethod(bridge.env, bridge.native_class, method));
+    jint result = (*bridge.env)->CallStaticIntMethod(
+        bridge.env, bridge.native_class, bridge.ble_purge);
+    if (clear_jni_exception(bridge.env)) {
+        return DC_STATUS_IO;
+    }
+    return status_from_java(result);
 }
 
 static dc_status_t
 ble_sleep(void *userdata, unsigned int milliseconds)
 {
     ble_bridge_t bridge = bridge_from_userdata(userdata);
-    jmethodID method = (*bridge.env)->GetStaticMethodID(
-        bridge.env, bridge.native_class, "bleSleep", "(I)I");
-    if (method == NULL) {
+    if (bridge.ble_sleep == NULL) {
         return DC_STATUS_IO;
     }
-    return status_from_java(
-        (*bridge.env)->CallStaticIntMethod(
-            bridge.env, bridge.native_class, method, (jint) milliseconds));
+    jint result = (*bridge.env)->CallStaticIntMethod(
+        bridge.env, bridge.native_class, bridge.ble_sleep, (jint) milliseconds);
+    if (clear_jni_exception(bridge.env)) {
+        return DC_STATUS_IO;
+    }
+    return status_from_java(result);
 }
 
 static dc_status_t
 ble_close(void *userdata)
 {
     ble_bridge_t bridge = bridge_from_userdata(userdata);
-    jmethodID method = (*bridge.env)->GetStaticMethodID(
-        bridge.env, bridge.native_class, "bleClose", "()I");
-    if (method == NULL) {
+    if (bridge.ble_close == NULL) {
         return DC_STATUS_SUCCESS;
     }
-    return status_from_java(
-        (*bridge.env)->CallStaticIntMethod(bridge.env, bridge.native_class, method));
+    jint result = (*bridge.env)->CallStaticIntMethod(
+        bridge.env, bridge.native_class, bridge.ble_close);
+    if (clear_jni_exception(bridge.env)) {
+        return DC_STATUS_IO;
+    }
+    return status_from_java(result);
 }
 
 static int
 cancel_cb(void *userdata)
 {
     download_state_t *state = (download_state_t *) userdata;
-    jclass native_class = (*state->env)->FindClass(
-        state->env, "cc/fishese/divelog/DiveComputerNative");
-    if (native_class == NULL) {
-        return state->cancelled;
-    }
-    jmethodID method = (*state->env)->GetStaticMethodID(
-        state->env, native_class, "isCancelRequested", "()Z");
-    if (method == NULL) {
-        (*state->env)->DeleteLocalRef(state->env, native_class);
+    if (state->native_class == NULL || state->is_cancel_requested == NULL) {
         return state->cancelled;
     }
     jboolean cancelled = (*state->env)->CallStaticBooleanMethod(
-        state->env, native_class, method);
-    (*state->env)->DeleteLocalRef(state->env, native_class);
+        state->env, state->native_class, state->is_cancel_requested);
+    if (clear_jni_exception(state->env)) {
+        return state->cancelled;
+    }
     if (cancelled) {
         state->cancelled = 1;
     }
@@ -352,6 +411,7 @@ event_cb(dc_device_t *device, dc_event_type_t event, const void *data, void *use
             (jint) devinfo->model,
             (jint) devinfo->firmware,
             (jint) devinfo->serial);
+        clear_jni_exception(state->env);
     } else if (event == DC_EVENT_PROGRESS && data != NULL && state->on_progress != NULL) {
         const dc_event_progress_t *progress = (const dc_event_progress_t *) data;
         (*state->env)->CallVoidMethod(
@@ -360,6 +420,7 @@ event_cb(dc_device_t *device, dc_event_type_t event, const void *data, void *use
             state->on_progress,
             (jint) progress->current,
             (jint) progress->maximum);
+        clear_jni_exception(state->env);
     }
 }
 
@@ -373,12 +434,15 @@ dive_cb(
 {
     download_state_t *state = (download_state_t *) userdata;
     if (state->on_dive == NULL || data == NULL) {
+        state->callback_error = DC_STATUS_INVALIDARGS;
         return 0;
     }
 
     jbyteArray dive = (*state->env)->NewByteArray(state->env, (jsize) size);
     jbyteArray fp = (*state->env)->NewByteArray(state->env, (jsize) fsize);
     if (dive == NULL || fp == NULL) {
+        state->callback_error = DC_STATUS_NOMEMORY;
+        clear_jni_exception(state->env);
         if (dive) {
             (*state->env)->DeleteLocalRef(state->env, dive);
         }
@@ -390,13 +454,26 @@ dive_cb(
 
     (*state->env)->SetByteArrayRegion(
         state->env, dive, 0, (jsize) size, (const jbyte *) data);
+    if (clear_jni_exception(state->env)) {
+        state->callback_error = DC_STATUS_IO;
+        (*state->env)->DeleteLocalRef(state->env, dive);
+        (*state->env)->DeleteLocalRef(state->env, fp);
+        return 0;
+    }
     if (fingerprint != NULL && fsize > 0) {
         (*state->env)->SetByteArrayRegion(
             state->env, fp, 0, (jsize) fsize, (const jbyte *) fingerprint);
+        if (clear_jni_exception(state->env)) {
+            state->callback_error = DC_STATUS_IO;
+            (*state->env)->DeleteLocalRef(state->env, dive);
+            (*state->env)->DeleteLocalRef(state->env, fp);
+            return 0;
+        }
     }
 
     jobject parsed = NULL;
-    if (state->context != NULL && state->descriptor != NULL && state->parsed_class != NULL) {
+    if (state->context != NULL && state->descriptor != NULL
+        && state->parsed_class != NULL && state->parsed_methods != NULL) {
         parsed = parse_dive(
             state->env,
             state->context,
@@ -404,7 +481,8 @@ dive_cb(
             state->device,
             data,
             (size_t) size,
-            state->parsed_class);
+            state->parsed_class,
+            state->parsed_methods);
     }
 
     (*state->env)->CallVoidMethod(
@@ -413,6 +491,10 @@ dive_cb(
     (*state->env)->DeleteLocalRef(state->env, fp);
     if (parsed) {
         (*state->env)->DeleteLocalRef(state->env, parsed);
+    }
+    if (clear_jni_exception(state->env)) {
+        state->callback_error = DC_STATUS_IO;
+        return 0;
     }
 
     state->dive_count++;
@@ -444,12 +526,13 @@ divemode_name(dc_divemode_t mode)
 typedef struct {
     unsigned int sample_count;
     unsigned int last_time_ms;
-    unsigned int times[PROFILE_CAPTURE_MAX];
-    double depths[PROFILE_CAPTURE_MAX];
-    double temperatures[PROFILE_CAPTURE_MAX];
-    unsigned char has_sample_temperature[PROFILE_CAPTURE_MAX];
-    double pressures[PROFILE_CAPTURE_MAX][PROFILE_TANK_MAX];
-    unsigned char has_sample_pressure[PROFILE_CAPTURE_MAX][PROFILE_TANK_MAX];
+    unsigned int capacity;
+    unsigned int *times;
+    double *depths;
+    double *temperatures;
+    unsigned char *has_sample_temperature;
+    double (*pressures)[PROFILE_TANK_MAX];
+    unsigned char (*has_sample_pressure)[PROFILE_TANK_MAX];
     unsigned int n_points;
     int has_pending_temperature;
     unsigned int pending_temperature_time;
@@ -472,6 +555,98 @@ typedef struct {
     double exit_latitude;
     double exit_longitude;
 } sample_collect_t;
+
+static void
+sample_collect_free(sample_collect_t *state)
+{
+    if (state == NULL) {
+        return;
+    }
+    free(state->times);
+    free(state->depths);
+    free(state->temperatures);
+    free(state->has_sample_temperature);
+    free(state->pressures);
+    free(state->has_sample_pressure);
+    state->times = NULL;
+    state->depths = NULL;
+    state->temperatures = NULL;
+    state->has_sample_temperature = NULL;
+    state->pressures = NULL;
+    state->has_sample_pressure = NULL;
+    state->capacity = 0;
+}
+
+static int
+sample_collect_init(sample_collect_t *state)
+{
+    memset(state, 0, sizeof(*state));
+    state->capacity = PROFILE_INITIAL_CAPACITY;
+    state->times = calloc(state->capacity, sizeof(*state->times));
+    state->depths = calloc(state->capacity, sizeof(*state->depths));
+    state->temperatures = calloc(state->capacity, sizeof(*state->temperatures));
+    state->has_sample_temperature = calloc(state->capacity, sizeof(*state->has_sample_temperature));
+    state->pressures = calloc(state->capacity, sizeof(*state->pressures));
+    state->has_sample_pressure = calloc(state->capacity, sizeof(*state->has_sample_pressure));
+    if (!state->times || !state->depths || !state->temperatures
+        || !state->has_sample_temperature || !state->pressures
+        || !state->has_sample_pressure) {
+        sample_collect_free(state);
+        return 0;
+    }
+    return 1;
+}
+
+static int
+sample_collect_grow(sample_collect_t *state)
+{
+    if (state->capacity >= PROFILE_CAPTURE_MAX) {
+        return 0;
+    }
+    unsigned int old_cap = state->capacity;
+    unsigned int new_cap = old_cap * 2;
+    if (new_cap > PROFILE_CAPTURE_MAX) {
+        new_cap = PROFILE_CAPTURE_MAX;
+    }
+
+    unsigned int *new_times = realloc(state->times, new_cap * sizeof(*state->times));
+    if (!new_times) return 0;
+    state->times = new_times;
+
+    double *new_depths = realloc(state->depths, new_cap * sizeof(*state->depths));
+    if (!new_depths) return 0;
+    state->depths = new_depths;
+
+    double *new_temps = realloc(state->temperatures, new_cap * sizeof(*state->temperatures));
+    if (!new_temps) return 0;
+    state->temperatures = new_temps;
+
+    unsigned char *new_has_temp = realloc(
+        state->has_sample_temperature, new_cap * sizeof(*state->has_sample_temperature));
+    if (!new_has_temp) return 0;
+    state->has_sample_temperature = new_has_temp;
+
+    double (*new_pressures)[PROFILE_TANK_MAX] = realloc(
+        state->pressures, new_cap * sizeof(*state->pressures));
+    if (!new_pressures) return 0;
+    state->pressures = new_pressures;
+
+    unsigned char (*new_has_pressure)[PROFILE_TANK_MAX] = realloc(
+        state->has_sample_pressure, new_cap * sizeof(*state->has_sample_pressure));
+    if (!new_has_pressure) return 0;
+    state->has_sample_pressure = new_has_pressure;
+
+    unsigned int added = new_cap - old_cap;
+    memset(state->times + old_cap, 0, added * sizeof(*state->times));
+    memset(state->depths + old_cap, 0, added * sizeof(*state->depths));
+    memset(state->temperatures + old_cap, 0, added * sizeof(*state->temperatures));
+    memset(state->has_sample_temperature + old_cap, 0, added * sizeof(*state->has_sample_temperature));
+    memset(state->pressures + old_cap, 0, added * sizeof(*state->pressures));
+    memset(state->has_sample_pressure + old_cap, 0, added * sizeof(*state->has_sample_pressure));
+
+    state->capacity = new_cap;
+    return 1;
+}
 
 static void
 sample_cb(dc_sample_type_t type, const dc_sample_value_t *value, void *userdata)
@@ -500,7 +675,10 @@ sample_cb(dc_sample_type_t type, const dc_sample_value_t *value, void *userdata)
         return;
     }
 
-    if (type == DC_SAMPLE_DEPTH && state->n_points < PROFILE_CAPTURE_MAX) {
+    if (type == DC_SAMPLE_DEPTH) {
+        if (state->n_points >= state->capacity && !sample_collect_grow(state)) {
+            return;
+        }
         unsigned int index = state->n_points;
         state->times[index] = state->last_time_ms;
         state->depths[index] = value->depth;
@@ -617,6 +795,9 @@ append_profile_point(
         samples->has_sample_temperature[source_index]
             ? (jdouble) samples->temperatures[source_index]
             : (jdouble) NAN);
+    if (clear_jni_exception(env)) {
+        return;
+    }
 
     for (unsigned int tank = 0; tank < PROFILE_TANK_MAX; ++tank) {
         if (samples->has_sample_pressure[source_index][tank]) {
@@ -627,6 +808,9 @@ append_profile_point(
                 (jint) output_index,
                 (jint) tank,
                 (jdouble) samples->pressures[source_index][tank]);
+            if (clear_jni_exception(env)) {
+                return;
+            }
         }
     }
 }
@@ -645,7 +829,7 @@ append_profile_points(
 
     unsigned int step = 1;
     if (samples->n_points > PROFILE_OUTPUT_MAX) {
-        step = samples->n_points / PROFILE_OUTPUT_MAX;
+        step = (samples->n_points + PROFILE_OUTPUT_MAX - 1) / PROFILE_OUTPUT_MAX;
         if (step == 0) {
             step = 1;
         }
@@ -665,6 +849,60 @@ append_profile_points(
     }
 }
 
+static int
+resolve_parsed_methods(JNIEnv *env, jclass parsed_class, parsed_methods_t *out)
+{
+    out->ctor = (*env)->GetMethodID(env, parsed_class, "<init>", "()V");
+    out->set_status = (*env)->GetMethodID(
+        env, parsed_class, "setParseStatus", "(ILjava/lang/String;)V");
+    out->set_datetime = (*env)->GetMethodID(
+        env, parsed_class, "setDatetime", "(Ljava/lang/String;)V");
+    out->set_datetime_timezone = (*env)->GetMethodID(
+        env, parsed_class, "setDatetimeTimezoneOffsetSeconds", "(I)V");
+    out->set_divetime = (*env)->GetMethodID(
+        env, parsed_class, "setDiveTimeSeconds", "(I)V");
+    out->set_maxdepth = (*env)->GetMethodID(
+        env, parsed_class, "setMaxDepthM", "(D)V");
+    out->set_avgdepth = (*env)->GetMethodID(
+        env, parsed_class, "setAvgDepthM", "(D)V");
+    out->set_tmin = (*env)->GetMethodID(
+        env, parsed_class, "setTemperatureMinC", "(D)V");
+    out->set_tmax = (*env)->GetMethodID(
+        env, parsed_class, "setTemperatureMaxC", "(D)V");
+    out->set_tsurf = (*env)->GetMethodID(
+        env, parsed_class, "setTemperatureSurfaceC", "(D)V");
+    out->set_atm = (*env)->GetMethodID(
+        env, parsed_class, "setAtmosphericBar", "(D)V");
+    out->set_mode = (*env)->GetMethodID(
+        env, parsed_class, "setDiveMode", "(Ljava/lang/String;)V");
+    out->set_salinity = (*env)->GetMethodID(
+        env, parsed_class, "setSalinity", "(Ljava/lang/String;D)V");
+    out->set_decomodel = (*env)->GetMethodID(
+        env, parsed_class, "setDecompressionModel", "(Ljava/lang/String;III)V");
+    out->set_samples = (*env)->GetMethodID(
+        env, parsed_class, "setSampleCount", "(I)V");
+    out->add_gas = (*env)->GetMethodID(
+        env, parsed_class, "addGasMix", "(DDD)V");
+    out->add_tank = (*env)->GetMethodID(
+        env, parsed_class, "addTank", "(DDIDDII)V");
+    out->add_profile = (*env)->GetMethodID(
+        env, parsed_class, "addProfilePoint", "(IDD)V");
+    out->add_profile_pressure = (*env)->GetMethodID(
+        env, parsed_class, "addProfilePressure", "(IID)V");
+    out->set_entry_location = (*env)->GetMethodID(
+        env, parsed_class, "setEntryLocation", "(DD)V");
+    out->set_exit_location = (*env)->GetMethodID(
+        env, parsed_class, "setExitLocation", "(DD)V");
+
+    return out->ctor && out->set_status && out->set_datetime
+        && out->set_datetime_timezone && out->set_divetime
+        && out->set_maxdepth && out->set_avgdepth && out->set_tmin && out->set_tmax
+        && out->set_tsurf && out->set_atm && out->set_mode && out->set_salinity
+        && out->set_decomodel && out->set_samples && out->add_gas && out->add_tank
+        && out->add_profile && out->add_profile_pressure
+        && out->set_entry_location && out->set_exit_location;
+}
+
 static jobject
 parse_dive(
     JNIEnv *env,
@@ -673,61 +911,12 @@ parse_dive(
     dc_device_t *device,
     const unsigned char *data,
     size_t size,
-    jclass parsed_class)
+    jclass parsed_class,
+    const parsed_methods_t *methods)
 {
-    jmethodID parsed_ctor = (*env)->GetMethodID(env, parsed_class, "<init>", "()V");
-    jmethodID set_status = (*env)->GetMethodID(
-        env, parsed_class, "setParseStatus", "(ILjava/lang/String;)V");
-    jmethodID set_datetime = (*env)->GetMethodID(
-        env, parsed_class, "setDatetime", "(Ljava/lang/String;)V");
-    jmethodID set_datetime_timezone = (*env)->GetMethodID(
-        env, parsed_class, "setDatetimeTimezoneOffsetSeconds", "(I)V");
-    jmethodID set_divetime = (*env)->GetMethodID(
-        env, parsed_class, "setDiveTimeSeconds", "(I)V");
-    jmethodID set_maxdepth = (*env)->GetMethodID(
-        env, parsed_class, "setMaxDepthM", "(D)V");
-    jmethodID set_avgdepth = (*env)->GetMethodID(
-        env, parsed_class, "setAvgDepthM", "(D)V");
-    jmethodID set_tmin = (*env)->GetMethodID(
-        env, parsed_class, "setTemperatureMinC", "(D)V");
-    jmethodID set_tmax = (*env)->GetMethodID(
-        env, parsed_class, "setTemperatureMaxC", "(D)V");
-    jmethodID set_tsurf = (*env)->GetMethodID(
-        env, parsed_class, "setTemperatureSurfaceC", "(D)V");
-    jmethodID set_atm = (*env)->GetMethodID(
-        env, parsed_class, "setAtmosphericBar", "(D)V");
-    jmethodID set_mode = (*env)->GetMethodID(
-        env, parsed_class, "setDiveMode", "(Ljava/lang/String;)V");
-    jmethodID set_salinity = (*env)->GetMethodID(
-        env, parsed_class, "setSalinity", "(Ljava/lang/String;D)V");
-    jmethodID set_decomodel = (*env)->GetMethodID(
-        env, parsed_class, "setDecompressionModel", "(Ljava/lang/String;III)V");
-    jmethodID set_samples = (*env)->GetMethodID(
-        env, parsed_class, "setSampleCount", "(I)V");
-    jmethodID add_gas = (*env)->GetMethodID(
-        env, parsed_class, "addGasMix", "(DDD)V");
-    jmethodID add_tank = (*env)->GetMethodID(
-        env, parsed_class, "addTank", "(DDIDDII)V");
-    jmethodID add_profile = (*env)->GetMethodID(
-        env, parsed_class, "addProfilePoint", "(IDD)V");
-    jmethodID add_profile_pressure = (*env)->GetMethodID(
-        env, parsed_class, "addProfilePressure", "(IID)V");
-    jmethodID set_entry_location = (*env)->GetMethodID(
-        env, parsed_class, "setEntryLocation", "(DD)V");
-    jmethodID set_exit_location = (*env)->GetMethodID(
-        env, parsed_class, "setExitLocation", "(DD)V");
-
-    if (!parsed_ctor || !set_status || !set_datetime || !set_datetime_timezone || !set_divetime
-        || !set_maxdepth || !set_avgdepth || !set_tmin || !set_tmax
-        || !set_tsurf || !set_atm || !set_mode || !set_salinity
-        || !set_decomodel || !set_samples || !add_gas || !add_tank
-        || !add_profile || !add_profile_pressure
-        || !set_entry_location || !set_exit_location) {
-        return NULL;
-    }
-
-    jobject parsed = (*env)->NewObject(env, parsed_class, parsed_ctor);
+    jobject parsed = (*env)->NewObject(env, parsed_class, methods->ctor);
     if (parsed == NULL) {
+        clear_jni_exception(env);
         return NULL;
     }
 
@@ -741,8 +930,11 @@ parse_dive(
 
     if (status != DC_STATUS_SUCCESS || parser == NULL) {
         jstring message = (*env)->NewStringUTF(env, status_message(status));
-        (*env)->CallVoidMethod(env, parsed, set_status, (jint) status, message);
-        (*env)->DeleteLocalRef(env, message);
+        if (message != NULL) {
+            (*env)->CallVoidMethod(env, parsed, methods->set_status, (jint) status, message);
+            (*env)->DeleteLocalRef(env, message);
+        }
+        clear_jni_exception(env);
         return parsed;
     }
 
@@ -763,26 +955,34 @@ parse_dive(
             dt.minute,
             dt.second);
         jstring datetime_str = (*env)->NewStringUTF(env, datetime);
-        (*env)->CallVoidMethod(env, parsed, set_datetime, datetime_str);
-        if (dt.timezone != DC_TIMEZONE_NONE) {
-            (*env)->CallVoidMethod(env, parsed, set_datetime_timezone, (jint) dt.timezone);
+        if (datetime_str != NULL) {
+            (*env)->CallVoidMethod(env, parsed, methods->set_datetime, datetime_str);
+            (*env)->DeleteLocalRef(env, datetime_str);
+            clear_jni_exception(env);
         }
-        (*env)->DeleteLocalRef(env, datetime_str);
+        if (dt.timezone != DC_TIMEZONE_NONE) {
+            (*env)->CallVoidMethod(
+                env, parsed, methods->set_datetime_timezone, (jint) dt.timezone);
+            clear_jni_exception(env);
+        }
     }
 
     unsigned int divetime = 0;
     if (dc_parser_get_field(parser, DC_FIELD_DIVETIME, 0, &divetime) == DC_STATUS_SUCCESS) {
-        (*env)->CallVoidMethod(env, parsed, set_divetime, (jint) divetime);
+        (*env)->CallVoidMethod(env, parsed, methods->set_divetime, (jint) divetime);
+        clear_jni_exception(env);
     }
 
     double maxdepth = 0.0;
     if (dc_parser_get_field(parser, DC_FIELD_MAXDEPTH, 0, &maxdepth) == DC_STATUS_SUCCESS) {
-        (*env)->CallVoidMethod(env, parsed, set_maxdepth, (jdouble) maxdepth);
+        (*env)->CallVoidMethod(env, parsed, methods->set_maxdepth, (jdouble) maxdepth);
+        clear_jni_exception(env);
     }
 
     double avgdepth = 0.0;
     if (dc_parser_get_field(parser, DC_FIELD_AVGDEPTH, 0, &avgdepth) == DC_STATUS_SUCCESS) {
-        (*env)->CallVoidMethod(env, parsed, set_avgdepth, (jdouble) avgdepth);
+        (*env)->CallVoidMethod(env, parsed, methods->set_avgdepth, (jdouble) avgdepth);
+        clear_jni_exception(env);
     }
 
     int has_temperature_min = 0;
@@ -790,23 +990,27 @@ parse_dive(
     double temperature = 0.0;
     if (dc_parser_get_field(parser, DC_FIELD_TEMPERATURE_MINIMUM, 0, &temperature)
         == DC_STATUS_SUCCESS) {
-        (*env)->CallVoidMethod(env, parsed, set_tmin, (jdouble) temperature);
+        (*env)->CallVoidMethod(env, parsed, methods->set_tmin, (jdouble) temperature);
+        clear_jni_exception(env);
         has_temperature_min = 1;
     }
     if (dc_parser_get_field(parser, DC_FIELD_TEMPERATURE_MAXIMUM, 0, &temperature)
         == DC_STATUS_SUCCESS) {
-        (*env)->CallVoidMethod(env, parsed, set_tmax, (jdouble) temperature);
+        (*env)->CallVoidMethod(env, parsed, methods->set_tmax, (jdouble) temperature);
+        clear_jni_exception(env);
         has_temperature_max = 1;
     }
     if (dc_parser_get_field(parser, DC_FIELD_TEMPERATURE_SURFACE, 0, &temperature)
         == DC_STATUS_SUCCESS) {
-        (*env)->CallVoidMethod(env, parsed, set_tsurf, (jdouble) temperature);
+        (*env)->CallVoidMethod(env, parsed, methods->set_tsurf, (jdouble) temperature);
+        clear_jni_exception(env);
     }
 
     double atmospheric = 0.0;
     if (dc_parser_get_field(parser, DC_FIELD_ATMOSPHERIC, 0, &atmospheric)
         == DC_STATUS_SUCCESS) {
-        (*env)->CallVoidMethod(env, parsed, set_atm, (jdouble) atmospheric);
+        (*env)->CallVoidMethod(env, parsed, methods->set_atm, (jdouble) atmospheric);
+        clear_jni_exception(env);
     }
 
     dc_salinity_t salinity;
@@ -814,9 +1018,12 @@ parse_dive(
     if (dc_parser_get_field(parser, DC_FIELD_SALINITY, 0, &salinity)
         == DC_STATUS_SUCCESS) {
         jstring water_type = (*env)->NewStringUTF(env, water_type_name(salinity.type));
-        (*env)->CallVoidMethod(
-            env, parsed, set_salinity, water_type, (jdouble) salinity.density);
-        (*env)->DeleteLocalRef(env, water_type);
+        if (water_type != NULL) {
+            (*env)->CallVoidMethod(
+                env, parsed, methods->set_salinity, water_type, (jdouble) salinity.density);
+            (*env)->DeleteLocalRef(env, water_type);
+            clear_jni_exception(env);
+        }
     }
 
     dc_decomodel_t decomodel;
@@ -830,22 +1037,28 @@ parse_dive(
             gf_high = (int) decomodel.params.gf.high;
         }
         jstring model_type = (*env)->NewStringUTF(env, decomodel_name(decomodel.type));
-        (*env)->CallVoidMethod(
-            env,
-            parsed,
-            set_decomodel,
-            model_type,
-            (jint) decomodel.conservatism,
-            (jint) gf_low,
-            (jint) gf_high);
-        (*env)->DeleteLocalRef(env, model_type);
+        if (model_type != NULL) {
+            (*env)->CallVoidMethod(
+                env,
+                parsed,
+                methods->set_decomodel,
+                model_type,
+                (jint) decomodel.conservatism,
+                (jint) gf_low,
+                (jint) gf_high);
+            (*env)->DeleteLocalRef(env, model_type);
+            clear_jni_exception(env);
+        }
     }
 
     dc_divemode_t divemode = DC_DIVEMODE_OC;
     if (dc_parser_get_field(parser, DC_FIELD_DIVEMODE, 0, &divemode) == DC_STATUS_SUCCESS) {
         jstring mode_str = (*env)->NewStringUTF(env, divemode_name(divemode));
-        (*env)->CallVoidMethod(env, parsed, set_mode, mode_str);
-        (*env)->DeleteLocalRef(env, mode_str);
+        if (mode_str != NULL) {
+            (*env)->CallVoidMethod(env, parsed, methods->set_mode, mode_str);
+            (*env)->DeleteLocalRef(env, mode_str);
+            clear_jni_exception(env);
+        }
     }
 
     unsigned int ngases = 0;
@@ -857,10 +1070,11 @@ parse_dive(
                 (*env)->CallVoidMethod(
                     env,
                     parsed,
-                    add_gas,
+                    methods->add_gas,
                     (jdouble) gasmix.oxygen,
                     (jdouble) gasmix.helium,
                     (jdouble) gasmix.nitrogen);
+                clear_jni_exception(env);
             }
         }
     }
@@ -876,7 +1090,7 @@ parse_dive(
                 (*env)->CallVoidMethod(
                     env,
                     parsed,
-                    add_tank,
+                    methods->add_tank,
                     (jdouble) tank.beginpressure,
                     (jdouble) tank.endpressure,
                     (jint) gasmix_index,
@@ -884,48 +1098,63 @@ parse_dive(
                     (jdouble) tank.workpressure,
                     (jint) tank.type,
                     (jint) tank.usage);
+                clear_jni_exception(env);
             }
         }
     }
 
-    sample_collect_t samples;
-    memset(&samples, 0, sizeof(samples));
-    status = dc_parser_samples_foreach(parser, sample_cb, &samples);
-    if (status == DC_STATUS_SUCCESS) {
-        (*env)->CallVoidMethod(env, parsed, set_samples, (jint) samples.sample_count);
-        append_profile_points(
-            env, parsed, add_profile, add_profile_pressure, &samples);
-        if (samples.has_temperature) {
-            if (!has_temperature_min) {
-                (*env)->CallVoidMethod(
-                    env, parsed, set_tmin, (jdouble) samples.temperature_min);
+    sample_collect_t *samples = calloc(1, sizeof(*samples));
+    if (samples == NULL || !sample_collect_init(samples)) {
+        free(samples);
+        status = DC_STATUS_NOMEMORY;
+    } else {
+        status = dc_parser_samples_foreach(parser, sample_cb, samples);
+        if (status == DC_STATUS_SUCCESS) {
+            (*env)->CallVoidMethod(env, parsed, methods->set_samples, (jint) samples->sample_count);
+            clear_jni_exception(env);
+            append_profile_points(
+                env, parsed, methods->add_profile, methods->add_profile_pressure, samples);
+            if (samples->has_temperature) {
+                if (!has_temperature_min) {
+                    (*env)->CallVoidMethod(
+                        env, parsed, methods->set_tmin, (jdouble) samples->temperature_min);
+                    clear_jni_exception(env);
+                }
+                if (!has_temperature_max) {
+                    (*env)->CallVoidMethod(
+                        env, parsed, methods->set_tmax, (jdouble) samples->temperature_max);
+                    clear_jni_exception(env);
+                }
             }
-            if (!has_temperature_max) {
+            if (samples->has_entry_location) {
                 (*env)->CallVoidMethod(
-                    env, parsed, set_tmax, (jdouble) samples.temperature_max);
+                    env,
+                    parsed,
+                    methods->set_entry_location,
+                    (jdouble) samples->entry_latitude,
+                    (jdouble) samples->entry_longitude);
+                clear_jni_exception(env);
+            }
+            if (samples->has_exit_location) {
+                (*env)->CallVoidMethod(
+                    env,
+                    parsed,
+                    methods->set_exit_location,
+                    (jdouble) samples->exit_latitude,
+                    (jdouble) samples->exit_longitude);
+                clear_jni_exception(env);
             }
         }
-        if (samples.has_entry_location) {
-            (*env)->CallVoidMethod(
-                env,
-                parsed,
-                set_entry_location,
-                (jdouble) samples.entry_latitude,
-                (jdouble) samples.entry_longitude);
-        }
-        if (samples.has_exit_location) {
-            (*env)->CallVoidMethod(
-                env,
-                parsed,
-                set_exit_location,
-                (jdouble) samples.exit_latitude,
-                (jdouble) samples.exit_longitude);
-        }
+        sample_collect_free(samples);
+        free(samples);
     }
 
     jstring ok_message = (*env)->NewStringUTF(env, status_message(status));
-    (*env)->CallVoidMethod(env, parsed, set_status, (jint) status, ok_message);
-    (*env)->DeleteLocalRef(env, ok_message);
+    if (ok_message != NULL) {
+        (*env)->CallVoidMethod(env, parsed, methods->set_status, (jint) status, ok_message);
+        (*env)->DeleteLocalRef(env, ok_message);
+        clear_jni_exception(env);
+    }
 
     dc_parser_destroy(parser);
     return parsed;
@@ -1001,8 +1230,12 @@ static jobject
 failure_result(JNIEnv *env, jclass result_class, jmethodID result_fail, dc_status_t status, const char *message)
 {
     jstring message_str = (*env)->NewStringUTF(env, message);
-    return (*env)->CallStaticObjectMethod(
+    jobject result = (*env)->CallStaticObjectMethod(
         env, result_class, result_fail, (jint) status, message_str);
+    if (message_str != NULL) {
+        (*env)->DeleteLocalRef(env, message_str);
+    }
+    return result;
 }
 
 JNIEXPORT jint JNICALL
@@ -1028,7 +1261,8 @@ Java_cc_fishese_divelog_DiveComputerNative_nativeDownload(
     jclass clazz,
     jstring product_name,
     jint limit,
-    jbyteArray fingerprint)
+    jbyteArray fingerprint,
+    jboolean omit_result_dives)
 {
     jclass result_class = (*env)->FindClass(
         env, "cc/fishese/divelog/DiveComputerNative$DownloadResult");
@@ -1054,7 +1288,7 @@ Java_cc_fishese_divelog_DiveComputerNative_nativeDownload(
         env,
         result_class,
         "<init>",
-        "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;IIIILjava/util/List;Ljava/lang/String;)V");
+        "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;IIIILjava/util/List;ILjava/lang/String;Ljava/lang/String;)V");
     jmethodID raw_ctor = (*env)->GetMethodID(
         env,
         raw_dive_class,
@@ -1063,7 +1297,7 @@ Java_cc_fishese_divelog_DiveComputerNative_nativeDownload(
     jmethodID arraylist_ctor = (*env)->GetMethodID(env, arraylist_class, "<init>", "()V");
     jmethodID arraylist_add = (*env)->GetMethodID(
         env, arraylist_class, "add", "(Ljava/lang/Object;)Z");
-    jmethodID collector_ctor = (*env)->GetMethodID(env, collector_class, "<init>", "()V");
+    jmethodID collector_ctor = (*env)->GetMethodID(env, collector_class, "<init>", "(Z)V");
     jmethodID on_devinfo = (*env)->GetMethodID(env, collector_class, "onDevInfo", "(III)V");
     jmethodID on_dive = (*env)->GetMethodID(
         env,
@@ -1072,6 +1306,10 @@ Java_cc_fishese_divelog_DiveComputerNative_nativeDownload(
         "([B[BLcc/fishese/divelog/DiveComputerNative$ParsedDive;)V");
     jmethodID on_progress = (*env)->GetMethodID(env, collector_class, "onProgress", "(II)V");
     jmethodID dive_count_method = (*env)->GetMethodID(env, collector_class, "diveCount", "()I");
+    jmethodID total_dive_count_method = (*env)->GetMethodID(
+        env, collector_class, "totalDiveCount", "()I");
+    jmethodID newest_fp_method = (*env)->GetMethodID(
+        env, collector_class, "newestFingerprintHex", "()Ljava/lang/String;");
     jmethodID dive_at = (*env)->GetMethodID(env, collector_class, "diveAt", "(I)[B");
     jmethodID fp_at = (*env)->GetMethodID(env, collector_class, "fingerprintAt", "(I)[B");
     jmethodID parsed_at = (*env)->GetMethodID(
@@ -1082,11 +1320,33 @@ Java_cc_fishese_divelog_DiveComputerNative_nativeDownload(
     jmethodID model_get = (*env)->GetMethodID(env, collector_class, "model", "()I");
     jmethodID firmware_get = (*env)->GetMethodID(env, collector_class, "firmware", "()I");
     jmethodID serial_get = (*env)->GetMethodID(env, collector_class, "serial", "()I");
+    jmethodID is_cancel_requested = (*env)->GetStaticMethodID(
+        env, clazz, "isCancelRequested", "()Z");
 
-    if (!result_fail || !result_ctor || !raw_ctor || !arraylist_ctor || !arraylist_add
+    parsed_methods_t parsed_methods;
+    if (!resolve_parsed_methods(env, parsed_class, &parsed_methods)
+        || !result_fail || !result_ctor || !raw_ctor || !arraylist_ctor || !arraylist_add
         || !collector_ctor || !on_devinfo || !on_dive || !on_progress
-        || !dive_count_method || !dive_at || !fp_at || !parsed_at || !model_get
-        || !firmware_get || !serial_get) {
+        || !dive_count_method || !total_dive_count_method || !newest_fp_method
+        || !dive_at || !fp_at || !parsed_at || !model_get
+        || !firmware_get || !serial_get || !is_cancel_requested) {
+        return NULL;
+    }
+
+    ble_bridge_t bridge;
+    bridge.env = env;
+    bridge.native_class = clazz;
+    bridge.ble_set_timeout = (*env)->GetStaticMethodID(env, clazz, "bleSetTimeout", "(I)I");
+    bridge.ble_poll = (*env)->GetStaticMethodID(env, clazz, "blePoll", "(I)I");
+    bridge.ble_read = (*env)->GetStaticMethodID(env, clazz, "bleRead", "([B)I");
+    bridge.ble_write = (*env)->GetStaticMethodID(env, clazz, "bleWrite", "([B)I");
+    bridge.ble_get_name = (*env)->GetStaticMethodID(env, clazz, "bleGetName", "()Ljava/lang/String;");
+    bridge.ble_purge = (*env)->GetStaticMethodID(env, clazz, "blePurge", "()I");
+    bridge.ble_sleep = (*env)->GetStaticMethodID(env, clazz, "bleSleep", "(I)I");
+    bridge.ble_close = (*env)->GetStaticMethodID(env, clazz, "bleClose", "()I");
+    if (!bridge.ble_set_timeout || !bridge.ble_poll || !bridge.ble_read
+        || !bridge.ble_write || !bridge.ble_get_name || !bridge.ble_purge
+        || !bridge.ble_sleep || !bridge.ble_close) {
         return NULL;
     }
 
@@ -1101,13 +1361,20 @@ Java_cc_fishese_divelog_DiveComputerNative_nativeDownload(
             env, result_class, result_fail, DC_STATUS_NOMEMORY, "Unable to read product name.");
     }
 
-    jobject collector = (*env)->NewObject(env, collector_class, collector_ctor);
+    jboolean retain_dives = omit_result_dives ? JNI_FALSE : JNI_TRUE;
+    jobject collector = (*env)->NewObject(env, collector_class, collector_ctor, retain_dives);
     jobject dive_list = (*env)->NewObject(env, arraylist_class, arraylist_ctor);
+    if (!collector || !dive_list) {
+        (*env)->ReleaseStringUTFChars(env, product_name, product);
+        return NULL;
+    }
 
     download_state_t state;
     memset(&state, 0, sizeof(state));
     state.env = env;
     state.collector = collector;
+    state.native_class = clazz;
+    state.is_cancel_requested = is_cancel_requested;
     state.on_devinfo = on_devinfo;
     state.on_dive = on_dive;
     state.on_progress = on_progress;
@@ -1115,7 +1382,9 @@ Java_cc_fishese_divelog_DiveComputerNative_nativeDownload(
     state.dive_limit = limit > 0 ? (unsigned int) limit : 0;
     state.dive_count = 0;
     state.cancelled = 0;
+    state.callback_error = DC_STATUS_SUCCESS;
     state.parsed_class = parsed_class;
+    state.parsed_methods = &parsed_methods;
 
     dc_context_t *context = NULL;
     dc_descriptor_t *descriptor = NULL;
@@ -1127,10 +1396,6 @@ Java_cc_fishese_divelog_DiveComputerNative_nativeDownload(
     char product_copy[64];
     strncpy(product_copy, product, sizeof(product_copy) - 1);
     product_copy[sizeof(product_copy) - 1] = '\0';
-
-    ble_bridge_t bridge;
-    bridge.env = env;
-    bridge.native_class = clazz;
 
     const dc_custom_cbs_t callbacks = {
         .set_timeout = ble_set_timeout,
@@ -1209,11 +1474,17 @@ Java_cc_fishese_divelog_DiveComputerNative_nativeDownload(
     state.device = device;
 
     status = dc_device_foreach(device, dive_cb, &state);
+    if (status == DC_STATUS_SUCCESS && state.callback_error != DC_STATUS_SUCCESS) {
+        status = state.callback_error;
+    }
 
-finish:
+finish: ;
     jint model = (*env)->CallIntMethod(env, collector, model_get);
     jint firmware = (*env)->CallIntMethod(env, collector, firmware_get);
     jint serial = (*env)->CallIntMethod(env, collector, serial_get);
+    jint total_count = (*env)->CallIntMethod(env, collector, total_dive_count_method);
+    jstring newest_fp = (jstring) (*env)->CallObjectMethod(
+        env, collector, newest_fp_method);
     jint count = (*env)->CallIntMethod(env, collector, dive_count_method);
     for (jint i = 0; i < count; ++i) {
         jbyteArray dive = (jbyteArray) (*env)->CallObjectMethod(env, collector, dive_at, i);
@@ -1221,18 +1492,25 @@ finish:
         jobject parsed = (*env)->CallObjectMethod(env, collector, parsed_at, i);
 
         jobject raw = (*env)->NewObject(env, raw_dive_class, raw_ctor, dive, fp, parsed);
-        (*env)->CallBooleanMethod(env, dive_list, arraylist_add, raw);
-        (*env)->DeleteLocalRef(env, dive);
-        (*env)->DeleteLocalRef(env, fp);
+        if (raw != NULL) {
+            (*env)->CallBooleanMethod(env, dive_list, arraylist_add, raw);
+            (*env)->DeleteLocalRef(env, raw);
+        }
+        if (dive) {
+            (*env)->DeleteLocalRef(env, dive);
+        }
+        if (fp) {
+            (*env)->DeleteLocalRef(env, fp);
+        }
         if (parsed) {
             (*env)->DeleteLocalRef(env, parsed);
         }
-        (*env)->DeleteLocalRef(env, raw);
     }
 
     if (device) {
         dc_device_close(device);
-    } else if (iostream) {
+    }
+    if (iostream) {
         dc_iostream_close(iostream);
     }
 
@@ -1257,7 +1535,15 @@ finish:
         firmware,
         serial,
         dive_list,
+        total_count,
+        newest_fp,
         log_str);
+
+    if (vendor_str) (*env)->DeleteLocalRef(env, vendor_str);
+    if (product_str) (*env)->DeleteLocalRef(env, product_str);
+    if (message_str) (*env)->DeleteLocalRef(env, message_str);
+    if (log_str) (*env)->DeleteLocalRef(env, log_str);
+    if (newest_fp) (*env)->DeleteLocalRef(env, newest_fp);
 
     if (descriptor) {
         dc_descriptor_free(descriptor);

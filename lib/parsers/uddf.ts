@@ -17,19 +17,34 @@ export function readUddfLog(xmlText: string): LocalImportedDive[] {
   }
 
   const idMap = new Map<string, Element>();
-  for (const element of Array.from(document.getElementsByTagName("*"))) {
+  const idStack: Element[] = [document.documentElement];
+  while (idStack.length > 0) {
+    const element = idStack.pop()!;
     const id = element.getAttribute("id");
     if (id) idMap.set(id, element);
+    const children = element.children;
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      idStack.push(children[index]);
+    }
   }
+
+  const fallbackGasMixes = descendants(
+    document.documentElement,
+    "mix",
+  ).filter((mix) => {
+    const parent = mix.parentElement;
+    return parent ? localName(parent).includes("gas") : false;
+  });
 
   const profileRoots = descendants(document.documentElement, "profiledata");
   const diveElements = profileRoots.flatMap((root) => descendants(root, "dive"));
-  return diveElements.map((dive) => parseDive(dive, idMap));
+  return diveElements.map((dive) => parseDive(dive, idMap, fallbackGasMixes));
 }
 
 function parseDive(
   dive: Element,
   idMap: Map<string, Element>,
+  fallbackGasMixes: Element[],
 ): LocalImportedDive {
   const information = first(dive, "informationbeforedive") ?? dive;
   const samples = parseSamples(dive);
@@ -66,7 +81,7 @@ function parseDive(
     .filter((value): value is number => value !== undefined);
   const waterTemperature =
     kelvinToCelsius(numericText(dive, "lowesttemperature")) ??
-    (temperatures.length ? Math.min(...temperatures) : null);
+    minimum(temperatures);
   const computerElement = resolveReference(first(dive, "divecomputer"), idMap);
   const computerModel =
     text(computerElement, "model") ??
@@ -74,7 +89,7 @@ function parseDive(
     text(computerElement, "manufacturer");
   const serialNumber =
     text(computerElement, "serialnumber") ?? text(computerElement, "serial");
-  const gasMixes = parseGasMixes(dive, idMap);
+  const gasMixes = parseGasMixes(dive, idMap, fallbackGasMixes);
   const category = inferCategory(
     text(information, "divemode") ?? text(dive, "divemode") ?? text(dive, "type"),
   );
@@ -101,7 +116,7 @@ function parseDive(
     depth: maximumDepth === null ? null : String(maximumDepth),
     averageDepth,
     minTemp: waterTemperature,
-    maxTemp: temperatures.length ? Math.max(...temperatures) : waterTemperature,
+    maxTemp: maximum(temperatures) ?? waterTemperature,
     lengthText: durationSeconds === null ? null : String(durationSeconds),
     durationSeconds,
     location: null,
@@ -199,17 +214,15 @@ function parseSamples(dive: Element): DiveSample[] {
     .sort((a, b) => a.elapsedSeconds - b.elapsedSeconds);
 }
 
-function parseGasMixes(dive: Element, idMap: Map<string, Element>): GasMix[] {
+function parseGasMixes(
+  dive: Element,
+  idMap: Map<string, Element>,
+  fallbackGasMixes: Element[],
+): GasMix[] {
   const referenced = descendants(dive, "switchmix")
     .map((element) => resolveReference(element, idMap))
     .filter((element): element is Element => element !== null);
-  const mixes =
-    referenced.length > 0
-      ? referenced
-      : descendants(dive.ownerDocument.documentElement, "mix").filter((mix) => {
-          const parent = mix.parentElement;
-          return parent ? localName(parent).includes("gas") : false;
-        });
+  const mixes = referenced.length > 0 ? referenced : fallbackGasMixes;
   const unique = [...new Set(mixes)];
   return unique.map((mix) => {
     const oxygenPercent = fractionToPercent(numericText(mix, "o2"));
@@ -222,15 +235,34 @@ function parseGasMixes(dive: Element, idMap: Map<string, Element>): GasMix[] {
   });
 }
 
-function descendants(root: Element, name: string) {
-  return Array.from(root.querySelectorAll("*")).filter(
-    (element) => localName(element) === name,
-  );
+function descendants(root: Element, name: string): Element[] {
+  const result: Element[] = [];
+  const stack: Element[] = Array.from(root.children).reverse();
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (localName(node) === name) {
+      result.push(node);
+    }
+    const children = node.children;
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      stack.push(children[index]);
+    }
+  }
+  return result;
 }
 
-function first(root: Element | null, name: string) {
+function first(root: Element | null, name: string): Element | null {
   if (!root) return null;
-  return descendants(root, name)[0] ?? null;
+  const stack: Element[] = Array.from(root.children).reverse();
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (localName(node) === name) return node;
+    const children = node.children;
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      stack.push(children[index]);
+    }
+  }
+  return null;
 }
 
 function text(root: Element | null, name: string) {
@@ -290,7 +322,21 @@ function pressurePaToBar(value: number) {
 }
 
 function maximum(values: number[]) {
-  return values.length ? Math.max(...values) : null;
+  if (!values.length) return null;
+  let max = values[0];
+  for (let i = 1; i < values.length; i += 1) {
+    if (values[i] > max) max = values[i];
+  }
+  return max;
+}
+
+function minimum(values: number[]) {
+  if (!values.length) return null;
+  let min = values[0];
+  for (let i = 1; i < values.length; i += 1) {
+    if (values[i] < min) min = values[i];
+  }
+  return min;
 }
 
 function average(values: number[]) {

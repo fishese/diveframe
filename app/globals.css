@@ -1,4 +1,3 @@
-@import "./overlay-fonts.css";
 @import "tailwindcss";
 
 :root,
@@ -843,6 +842,8 @@ button {
   background: transparent;
   border: 0;
   border-bottom: 1px solid rgba(196, 233, 225, 0.07);
+  contain-intrinsic-size: auto 76px;
+  content-visibility: auto;
   cursor: pointer;
   display: grid;
   gap: 13px;
@@ -6236,6 +6237,29 @@ button {
   align-items: center;
   gap: 0.45rem;
   margin: 0;
+}
+
+.ble-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.ble-progress-bar {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--teal);
+  border-radius: 999px;
+}
+
+.ble-summary {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid rgba(141, 235, 215, 0.25);
+  background: rgba(141, 235, 215, 0.08);
+  font-size: 0.92rem;
+  line-height: 1.45;
 }
 
 @media (max-width: 900px) {

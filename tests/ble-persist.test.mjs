@@ -300,3 +300,30 @@ test("prepareBlePersistFromFixture maps fixture pairs when present", async () =>
   assert.ok(payload.checkpoint);
   assert.equal(payload.checkpoint.fingerprintHex, "6A3FDA66");
 });
+
+test("prepareBlePersistFromDownload omits checkpoint when any dive fails to parse", async () => {
+  const valid = liveDownload(31);
+  const download = {
+    ...valid,
+    diveCount: 2,
+    dives: [
+      valid.dives[0],
+      {
+        size: 32,
+        fingerprintHex: "6A3FDA67",
+        dataBase64: pnfOpening0(32),
+        parsed: {
+          ...valid.dives[0].parsed,
+          parseStatus: -1,
+          parseMessage: "Corrupt",
+        },
+      },
+    ],
+  };
+  const payload = await persist.prepareBlePersistFromDownload(download, {
+    libdivecomputerVersion: "0.9-test",
+  });
+  assert.equal(payload.dives.length, 1);
+  assert.equal(payload.failedParseCount, 1);
+  assert.equal(payload.checkpoint, null);
+});

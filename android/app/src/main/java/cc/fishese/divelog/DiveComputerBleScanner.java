@@ -11,8 +11,8 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
-import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * BLE scanner that emits only advertisements matching libdivecomputer's
@@ -30,10 +30,10 @@ final class DiveComputerBleScanner {
     private final Context appContext;
     private final Callback callback;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final Set<String> seenAddresses = new HashSet<>();
+    private final Set<String> seenAddresses = ConcurrentHashMap.newKeySet();
 
     private BluetoothLeScanner scanner;
-    private boolean scanning;
+    private volatile boolean scanning;
     private final Runnable timeoutRunnable = () -> stop("timeout");
 
     private final ScanCallback scanCallback = new ScanCallback() {
@@ -94,7 +94,14 @@ final class DiveComputerBleScanner {
         ScanSettings settings = new ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build();
-        scanner.startScan(null, settings, scanCallback);
+        try {
+            scanner.startScan(null, settings, scanCallback);
+        } catch (RuntimeException error) {
+            scanning = false;
+            mainHandler.removeCallbacks(timeoutRunnable);
+            callback.onScanFailed(-3);
+            return;
+        }
 
         long boundedTimeout = Math.max(1_000L, Math.min(timeoutMs, 60_000L));
         mainHandler.postDelayed(timeoutRunnable, boundedTimeout);

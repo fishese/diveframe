@@ -102,7 +102,7 @@ export async function readFitDive(file: File): Promise<LocalImportedDive[]> {
     .filter((value): value is number => value !== undefined);
   const waterTemperatureC =
     finiteNumber(session?.min_temperature) ??
-    (temperatures.length ? Math.min(...temperatures) : null);
+    minimum(temperatures);
   const diveNumber =
     finiteNumber(summary?.dive_number) ?? finiteNumber(session?.dive_number);
   const latitude =
@@ -164,7 +164,7 @@ export async function readFitDive(file: File): Promise<LocalImportedDive[]> {
     depth: maxDepthM === null ? null : String(maxDepthM),
     averageDepth: averageDepthM,
     minTemp: waterTemperatureC,
-    maxTemp: temperatures.length ? Math.max(...temperatures) : waterTemperatureC,
+    maxTemp: maximum(temperatures) ?? waterTemperatureC,
     lengthText: durationSeconds === null ? null : String(durationSeconds),
     durationSeconds,
     location: null,
@@ -280,7 +280,21 @@ function scalarString(value: unknown) {
 }
 
 function maximum(values: number[]) {
-  return values.length ? Math.max(...values) : null;
+  if (!values.length) return null;
+  let max = values[0];
+  for (let i = 1; i < values.length; i += 1) {
+    if (values[i] > max) max = values[i];
+  }
+  return max;
+}
+
+function minimum(values: number[]) {
+  if (!values.length) return null;
+  let min = values[0];
+  for (let i = 1; i < values.length; i += 1) {
+    if (values[i] < min) min = values[i];
+  }
+  return min;
 }
 
 function average(values: number[]) {
