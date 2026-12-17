@@ -4921,6 +4921,29 @@
       "updatedAt": "2026-08-10T15:42:00.000Z"
     },
     {
+      "id": "id-raja-batu-rufus",
+      "name": "Batu Rufus",
+      "aliases": [
+        "Batu Rufas"
+      ],
+      "coordinates": {
+        "latitude": -0.5659,
+        "longitude": 130.285
+      },
+      "place": {
+        "countryCode": "ID",
+        "country": "Indonesia",
+        "region": "Southwest Papua",
+        "locality": "Fam / Penemu"
+      },
+      "source": {
+        "kind": "community",
+        "reference": "https://www.scubaspotadvisor.com/en/diving-spots/indonesia/maritime-zone/batu-rufas-4390"
+      },
+      "status": "active",
+      "updatedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
       "id": "id-raja-black-rock",
       "name": "Black Rock",
       "aliases": [],
@@ -5322,6 +5345,30 @@
       "updatedAt": "2026-08-10T15:42:00.000Z"
     },
     {
+      "id": "id-raja-lao-lao",
+      "name": "Lao Lao Reef",
+      "aliases": [
+        "Lau Lau Reef",
+        "Lao Lao"
+      ],
+      "coordinates": {
+        "latitude": -0.5039,
+        "longitude": 130.7184
+      },
+      "place": {
+        "countryCode": "ID",
+        "country": "Indonesia",
+        "region": "Southwest Papua",
+        "locality": "Dampier Strait"
+      },
+      "source": {
+        "kind": "community",
+        "reference": "https://divemap.be/dive-sites/lao-lao-raja-ampat.html"
+      },
+      "status": "active",
+      "updatedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
       "id": "id-raja-magic-mountain",
       "name": "Magic Mountain",
       "aliases": [
@@ -5684,6 +5731,29 @@
       },
       "status": "active",
       "updatedAt": "2026-08-10T15:42:00.000Z"
+    },
+    {
+      "id": "id-raja-saporkren",
+      "name": "Saporkren",
+      "aliases": [
+        "Saporken"
+      ],
+      "coordinates": {
+        "latitude": -0.4394,
+        "longitude": 130.7287
+      },
+      "place": {
+        "countryCode": "ID",
+        "country": "Indonesia",
+        "region": "Southwest Papua",
+        "locality": "Saporkren, Waigeo"
+      },
+      "source": {
+        "kind": "community",
+        "reference": "https://www.divers.world/divesite/raja-ampat/saporkren/"
+      },
+      "status": "active",
+      "updatedAt": "2026-12-17T00:00:00.000Z"
     },
     {
       "id": "id-raja-sardine-reef",
@@ -7892,8 +7962,8 @@
       "name": "Eel Garden",
       "aliases": [],
       "coordinates": {
-        "latitude": 4.246,
-        "longitude": 118.634
+        "latitude": 4.2313833,
+        "longitude": 118.6336167
       },
       "place": {
         "countryCode": "MY",
@@ -7902,11 +7972,11 @@
         "locality": "Mabul Island"
       },
       "source": {
-        "kind": "manual",
-        "reference": "regional-curation:expansion:2026-07-29"
+        "kind": "community",
+        "reference": "https://reefcheck.org.my/wp-content/uploads/2025/07/2015AnnualSurveyReport.pdf#page=94"
       },
       "status": "active",
-      "updatedAt": "2026-07-29T00:00:00.000Z"
+      "updatedAt": "2026-12-17T00:00:00.000Z"
     },
     {
       "id": "my-mabul-froggies-lair",
@@ -10281,8 +10351,8 @@
       "name": "Dry Dock",
       "aliases": [],
       "coordinates": {
-        "latitude": 13.517,
-        "longitude": 120.962
+        "latitude": 13.5259439,
+        "longitude": 120.9703769
       },
       "place": {
         "countryCode": "PH",
@@ -10291,11 +10361,11 @@
         "locality": "Puerto Galera"
       },
       "source": {
-        "kind": "manual",
-        "reference": "regional-curation:round2:2026-07-29"
+        "kind": "community",
+        "reference": "https://mail.michaelmcfadyenscuba.info/viewpage.php?page_id=1062"
       },
       "status": "active",
-      "updatedAt": "2026-07-29T00:00:00.000Z"
+      "updatedAt": "2026-12-17T00:00:00.000Z"
     },
     {
       "id": "ph-puerto-galera-dungon-wall",
@@ -11813,21 +11883,21 @@
         "Tachai Pinnacle"
       ],
       "coordinates": {
-        "latitude": 9.071,
-        "longitude": 97.816
+        "latitude": 9.05802,
+        "longitude": 97.81172
       },
       "place": {
         "countryCode": "TH",
         "country": "Thailand",
         "region": "Andaman Sea",
-        "locality": "Similan Islands"
+        "locality": "Koh Tachai, Similan Islands"
       },
       "source": {
-        "kind": "manual",
-        "reference": "regional-curation:thailand:2026-07-28"
+        "kind": "dive_operator",
+        "reference": "https://go2similan.com/koh-tachai/"
       },
       "status": "active",
-      "updatedAt": "2026-08-10T14:05:00.000Z"
+      "updatedAt": "2026-12-17T00:00:00.000Z"
     },
     {
       "id": "th-koh-tao-chumphon-pinnacle",
